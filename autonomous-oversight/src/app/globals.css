@@ -119,6 +119,22 @@
       opacity: 1;
     }
   }
+  @keyframes flow {
+    0% {
+      top: 0;
+      opacity: 0;
+    }
+    20% {
+      opacity: 1;
+    }
+    80% {
+      opacity: 1;
+    }
+    100% {
+      top: calc(100% - 6px);
+      opacity: 0;
+    }
+  }
   @keyframes fade-in {
     from {
       opacity: 0;

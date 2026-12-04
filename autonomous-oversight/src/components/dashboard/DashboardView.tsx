@@ -170,7 +170,7 @@ export function DashboardView() {
         <div role="status" className="flex items-start gap-3 rounded-[12px] border border-flag-line bg-flag-bg px-4 py-3 text-flag-ink">
           <Hourglass aria-hidden className="mt-0.5 size-5 shrink-0" />
           <p className="text-[14px]">
-            <span className="font-semibold">The 30-day audit hasn’t run yet.</span> The workspace has {fmtInt(data.workspace.events.length)}{" "}
+            <span className="font-semibold">The {data.workspace.meta.days}-day audit hasn’t run yet.</span> The workspace has {fmtInt(data.workspace.events.length)}{" "}
             events. Run <code className="whitespace-nowrap rounded bg-panel px-1 font-mono">npm run audit</code> for digests and alerts, then{" "}
             <code className="whitespace-nowrap rounded bg-panel px-1 font-mono">npm run eval</code> for the comparison.
           </p>
@@ -179,7 +179,7 @@ export function DashboardView() {
         <div role="note" className="flex items-start gap-3 rounded-[12px] border border-line bg-panel px-4 py-3">
           <Info aria-hidden className="mt-0.5 size-5 shrink-0 text-accent" />
           <p className="text-[14px] text-ink-2">
-            <span className="font-semibold text-ink">Example data:</span> these 30 days were checked with the deterministic heuristics, no
+            <span className="font-semibold text-ink">Example data:</span> these {data.workspace.meta.days} days were checked with the deterministic heuristics, no
             Claude tokens used. Claude checks actions only when you ask, on the Demo page or with{" "}
             <code className="whitespace-nowrap rounded bg-panel-3 px-1 font-mono text-ink">npm run audit -- --llm</code>.
           </p>

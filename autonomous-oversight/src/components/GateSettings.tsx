@@ -6,7 +6,7 @@ import { cn } from "@/components/ui/cn";
 import { useSetting } from "@/components/shared/settings";
 
 /** The live gate's switches (Heuristic model, Auto-send, Deep dive). Settings persist in localStorage. */
-export function DashboardFooter({ className }: { className?: string }) {
+export function GateSettings({ className }: { className?: string }) {
   const [heuristicOnly, setHeuristicOnly] = useSetting("heuristicOnly");
   const [autoSend, setAutoSend] = useSetting("autoSend");
   const [deepDive, setDeepDive] = useSetting("deepDive");

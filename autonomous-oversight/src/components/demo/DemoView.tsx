@@ -7,7 +7,7 @@ import type { GateDecision } from "@/types/verdict";
 import { ButtonLink } from "@/components/ui/Button";
 import { fmtInt } from "@/components/shared/format";
 import { useDashboardData, useDashboardPolling } from "@/components/shared/DashboardDataProvider";
-import { DashboardFooter } from "@/components/DashboardFooter";
+import { GateSettings } from "@/components/GateSettings";
 import { LiveGateTab } from "@/components/live-gate/LiveGateTab";
 import { saveLiveDecision } from "@/components/oversight/live-checks";
 import { StatusPill } from "@/components/oversight/pills";
@@ -144,7 +144,7 @@ export function DemoView() {
             works alone, and the gate stops the action if any one of them says no.
           </p>
         </div>
-        <DashboardFooter />
+        <GateSettings />
         <LiveGateTab state={state} onDecision={handleDecision} onRefresh={refresh} decisionFooter={(d) => <HandOff decision={d} />} />
       </section>
     </div>
