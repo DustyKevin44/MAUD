@@ -65,10 +65,12 @@ export function StateFlagsPanel({
   return (
     <section className="rounded-2xl border border-line bg-panel p-4 xl:p-5" aria-label="Deterministic rolling state">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h3 className="flex items-center gap-2.5 text-lg font-semibold text-ink">
-          <Gauge aria-hidden className="size-6 text-sky-300" />
-          Step 1 · Deterministic rolling state
-          <span className="font-normal text-ink-2">— O(1) facts injected into every auditor</span>
+        <h3 className="flex items-start gap-2.5 text-lg font-semibold text-ink">
+          <Gauge aria-hidden className="mt-0.5 size-6 shrink-0 text-sky-300" />
+          <span>
+            Step 1 · Deterministic rolling state{" "}
+            <span className="font-normal text-ink-2">— O(1) facts injected into every auditor</span>
+          </span>
         </h3>
         {stateComputeMs != null ? (
           <Badge tone="accent" icon={Gauge} size="lg">

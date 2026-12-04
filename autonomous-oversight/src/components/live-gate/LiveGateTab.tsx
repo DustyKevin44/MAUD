@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Cpu, ServerCrash, Sparkles, Split, Timer } from "lucide-react";
 import { PRESETS, getPreset } from "@/lib/presets";
 import { BATCH_CALLS, getBatchCall } from "@/lib/batch-calls";
@@ -74,10 +74,13 @@ export function LiveGateTab({
   state,
   onDecision,
   onRefresh,
+  decisionFooter,
 }: {
   state: DashboardLoadState;
   onDecision: (d: GateDecision) => void;
   onRefresh: () => void;
+  /** Optional follow-up under the decision banner (e.g. "Open in dashboard"). Presentation only. */
+  decisionFooter?: (d: GateDecision) => ReactNode;
 }) {
   const [heuristicOnly] = useSetting("heuristicOnly");
   const [autoSend] = useSetting("autoSend");
@@ -311,7 +314,6 @@ export function LiveGateTab({
           onFormat={onFormat}
           onSubmit={onSubmit}
         />
-        <StateFlagsPanel snapshot={snapshot?.snapshot ?? null} stateComputeMs={snapshot?.computeMs ?? null} running={running} />
         <LiveFeed
           entries={state.data?.liveLog ?? []}
           loading={state.loading}
@@ -321,14 +323,17 @@ export function LiveGateTab({
         />
       </div>
 
-      {/* Right: the three auditors working live, then the aggregated decision. */}
+      {/* Right, top to bottom: step 1 rolling state, step 2 the three auditors live, step 3 the aggregated decision. */}
       <div className="flex min-w-0 flex-col gap-5">
+        <StateFlagsPanel snapshot={snapshot?.snapshot ?? null} stateComputeMs={snapshot?.computeMs ?? null} running={running} />
         <section aria-label="Parallel auditors" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="flex items-center gap-2.5 text-lg font-semibold text-ink">
-              <Split aria-hidden className="size-6 text-sky-300" />
-              Step 2 · Three isolated auditors, live
-              <span className="font-normal text-ink-2">: same start line, no shared context</span>
+            <h3 className="flex items-start gap-2.5 text-lg font-semibold text-ink">
+              <Split aria-hidden className="mt-0.5 size-6 shrink-0 text-sky-300" />
+              <span>
+                Step 2 · Three isolated auditors, live{" "}
+                <span className="font-normal text-ink-2">— same start line, no shared context</span>
+              </span>
             </h3>
             <div className="flex flex-wrap items-center gap-2">
               {shownEngine === "llm" ? (
@@ -376,6 +381,8 @@ export function LiveGateTab({
           presetEdited={run.phase !== "idle" ? run.edited : false}
           revealComplete={!!decision}
         />
+
+        {decision && decisionFooter ? decisionFooter(decision) : null}
 
         {decision ? <AuditorRaceTimeline decision={decision} /> : null}
       </div>
