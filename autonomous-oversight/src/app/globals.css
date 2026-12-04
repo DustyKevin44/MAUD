@@ -1,43 +1,87 @@
 @import "tailwindcss";
 
 /*
- * Projector-first dark theme.
- * Surfaces + inks are high contrast (secondary ink >= 7:1 on panels).
- * Status language: BLOCKED red · ESCALATED amber · ALLOWED green · slow-path DETECTED violet.
- * Chart series slots (validated with the dataviz palette validator, dark mode, surface #12161e):
- *   series-1 #338ced · series-2 #e76624 · series-3 #00a888
+ * Calm, light, grayscale theme with one accent (approved wireframe).
+ * Status is never colour alone: every pill carries a text label, and markers use shape
+ * (filled dot = blocked in real time, hollow ring = found across days).
+ *
+ * Contrast: muted text uses #6B6B66 (>= 4.5:1 on every surface). The wireframe's #8A8A85 is
+ * kept as --color-ink-4 for decorative marks only (icons, dashed borders), where 3:1 applies.
  */
 @theme {
-  --color-page: #0a0d13;
-  --color-panel: #121722;
-  --color-panel-2: #19202d;
-  --color-panel-3: #222b3b;
-  --color-line: #2a3446;
-  --color-line-strong: #3b475e;
-  --color-ink: #f1f4f9;
-  --color-ink-2: #c6cddb;
-  --color-ink-3: #a0aabd;
+  /* Surfaces. The panel / line / ink names are shared with the pre-redesign components. */
+  --color-page: #f5f5f2;
+  --color-panel: #ffffff;
+  --color-panel-2: #fafaf8;
+  --color-panel-3: #ecece8;
+  --color-line: #e2e2dd;
+  --color-line-strong: #cfcfc9;
 
-  --color-series-1: #338ced;
-  --color-series-2: #e76624;
-  --color-series-3: #00a888;
+  --color-ink: #1a1a1a;
+  --color-ink-2: #4a4a46;
+  --color-ink-3: #6b6b66;
+  --color-ink-4: #8a8a85;
 
-  --color-status-block: #dc3c3d;
-  --color-status-escalate: #fbb315;
-  --color-status-allow: #0aac23;
-  --color-status-detect: #9887ef;
+  /* The one accent: links, selection, focus, primary actions. */
+  --color-accent: #2f4bd8;
+  --color-accent-hover: #2740bd;
+  --color-accent-wash: #f0f3ff;
+  --color-accent-line: #c7d0f7;
 
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  /* Status pills and severity chips. */
+  --color-stop: #1a1a1a;
+  --color-flag-bg: #fff1d6;
+  --color-flag-ink: #7a4b00;
+  --color-flag-line: #edd29b;
+  --color-ok-bg: #e8f3ec;
+  --color-ok-ink: #1d5b36;
+  --color-ok-line: #c2dfcc;
+  --color-low-bg: #ecece8;
+  --color-low-ink: #4a4a46;
 
-  --animate-reveal: reveal 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  /* Legacy names still used by pre-redesign components (charts, rails). */
+  --color-series-1: #2f4bd8;
+  --color-series-2: #8a8a85;
+  --color-series-3: #4a4a46;
+  --color-status-block: #1a1a1a;
+  --color-status-escalate: #c98a12;
+  --color-status-allow: #2e7d4f;
+  --color-status-detect: #6b6b66;
+
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Type scale (px values on purpose: the rest of the layout keeps rem-based spacing). */
+  --text-body: 14px;
+  --text-body--line-height: 1.45;
+  --text-eyebrow: 12px;
+  --text-eyebrow--line-height: 1.3;
+  --text-eyebrow--letter-spacing: 0.06em;
+  --text-eyebrow--font-weight: 600;
+  --text-h2: 16px;
+  --text-h2--line-height: 1.35;
+  --text-h2--font-weight: 600;
+  --text-title: 24px;
+  --text-title--line-height: 1.2;
+  --text-title--font-weight: 700;
+  --text-verdict: 28px;
+  --text-verdict--line-height: 1.15;
+  --text-verdict--font-weight: 700;
+  --text-verdict-lg: 40px;
+  --text-verdict-lg--line-height: 1.1;
+  --text-verdict-lg--font-weight: 700;
+
+  --radius-card: 12px;
+  --radius-control: 8px;
+
+  --animate-reveal: reveal 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-drawer: drawer-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-fade: fade-in 180ms ease-out both;
+  --animate-sheet-up: sheet-up 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-fade: fade-in 160ms ease-out both;
 
   @keyframes reveal {
     from {
       opacity: 0;
-      transform: translateY(10px) scale(0.98);
+      transform: translateY(6px);
     }
     to {
       opacity: 1;
@@ -46,7 +90,17 @@
   }
   @keyframes drawer-in {
     from {
-      transform: translateX(32px);
+      transform: translateX(24px);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+  @keyframes sheet-up {
+    from {
+      transform: translateY(32px);
       opacity: 0;
     }
     to {
@@ -64,29 +118,30 @@
   }
 }
 
-:root {
-  color-scheme: dark;
+/* next/font/local sets --font-inter on <html>; inline keeps the reference live. */
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-/* Scale everything up a notch on big projector canvases (rem-based sizing). */
-@media (min-width: 1760px) {
-  html {
-    font-size: 17px;
-  }
+:root {
+  color-scheme: light;
 }
 
 body {
   background: var(--color-page);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
 }
 
 ::selection {
-  background: color-mix(in oklab, var(--color-series-1) 45%, transparent);
+  background: var(--color-accent-wash);
+  color: var(--color-ink);
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-series-1);
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
@@ -94,11 +149,22 @@ body {
   scrollbar-color: var(--color-line-strong) transparent;
 }
 
+/* Native <dialog> sheets and dialogs: no page scroll behind an open modal. */
+html:has(dialog[open]:modal) {
+  overflow: hidden;
+}
+
+dialog::backdrop {
+  background: rgb(26 26 26 / 0.36);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
   }
 }

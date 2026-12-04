@@ -1,22 +1,33 @@
 import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 import "./globals.css";
 
-// System font stack on purpose: no network font fetch, so the stage demo works offline.
+// Inter is bundled locally (next/font/local): no network font fetch, so the stage demo works offline.
+const inter = localFont({
+  src: "./fonts/InterVariable.woff2",
+  variable: "--font-inter",
+  weight: "100 900",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "Two-Speed AI Oversight Gateway · Andon Café Stockholm",
+  title: {
+    default: "Oversight · Independent auditors for an AI-run company",
+    template: "%s · Oversight",
+  },
   description:
-    "Human-in-Command oversight for autonomous AI agents: a pre-execution gate with three parallel auditors, plus a 30-day slow-path review.",
+    "An AI agent runs a café. Three independent auditors check every action before it happens, and a review panel reads the days after.",
 };
 
 export const viewport: Viewport = {
-  colorScheme: "dark",
-  themeColor: "#0a0d13",
+  colorScheme: "light",
+  themeColor: "#F5F5F2",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="min-h-full bg-page font-sans text-base text-ink">{children}</body>
+    <html lang="en" className={`${inter.variable} h-full antialiased`}>
+      <body className="min-h-full bg-page font-sans text-body text-ink">{children}</body>
     </html>
   );
 }
