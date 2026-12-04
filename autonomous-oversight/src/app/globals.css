@@ -1,57 +1,68 @@
 @import "tailwindcss";
 
 /*
- * Calm, light, grayscale theme with one accent (approved wireframe).
- * Status is never colour alone: every pill carries a text label, and markers use shape
- * (filled dot = blocked in real time, hollow ring = found across days).
- *
- * Contrast: muted text uses #6B6B66 (>= 4.5:1 on every surface). The wireframe's #8A8A85 is
- * kept as --color-ink-4 for decorative marks only (icons, dashed borders), where 3:1 applies.
+ * Dark "control room" theme: the old projector look, refined.
+ * Status language (always with a text label or shape, never colour alone):
+ *   Blocked red · Paused amber · Detected violet · All clear green.
+ * Mark colours validated with the dataviz validator (dark, surface #11161f): all checks pass.
+ * Text inks: ink-3 (muted) >= 7:1 on panels; ink-4 is for decorative marks only.
  */
 @theme {
-  /* Surfaces. The panel / line / ink names are shared with the pre-redesign components. */
-  --color-page: #f5f5f2;
-  --color-panel: #ffffff;
-  --color-panel-2: #fafaf8;
-  --color-panel-3: #ecece8;
-  --color-line: #e2e2dd;
-  --color-line-strong: #cfcfc9;
+  --color-page: #0a0d13;
+  --color-panel: #11161f;
+  --color-panel-2: #161c27;
+  --color-panel-3: #1e2532;
+  --color-line: #242c3a;
+  --color-line-strong: #344055;
 
-  --color-ink: #1a1a1a;
-  --color-ink-2: #4a4a46;
-  --color-ink-3: #6b6b66;
-  --color-ink-4: #8a8a85;
+  --color-ink: #f1f4f9;
+  --color-ink-2: #c6cddb;
+  --color-ink-3: #97a1b4;
+  --color-ink-4: #667085;
 
-  /* The one accent: links, selection, focus, primary actions. */
-  --color-accent: #2f4bd8;
-  --color-accent-hover: #2740bd;
-  --color-accent-wash: #f0f3ff;
-  --color-accent-line: #c7d0f7;
+  /* One accent: links, selection, focus, active nav. Filled buttons use accent-strong (white text >= 4.5:1). */
+  --color-accent: #6ea8fe;
+  --color-accent-strong: #2f6fdb;
+  --color-accent-hover: #2760c4;
+  --color-accent-wash: #13203a;
+  --color-accent-line: #284780;
 
-  /* Status pills and severity chips. */
-  --color-stop: #1a1a1a;
-  --color-flag-bg: #fff1d6;
-  --color-flag-ink: #7a4b00;
-  --color-flag-line: #edd29b;
-  --color-ok-bg: #e8f3ec;
-  --color-ok-ink: #1d5b36;
-  --color-ok-line: #c2dfcc;
-  --color-low-bg: #ecece8;
-  --color-low-ink: #4a4a46;
+  /* Status marks (fills, bars, dots). */
+  --color-block: #e5484d;
+  --color-pause: #d98a14;
+  --color-detect: #9b8afb;
+  --color-clear: #30a46c;
 
-  /* Legacy names still used by pre-redesign components (charts, rails). */
-  --color-series-1: #2f4bd8;
-  --color-series-2: #8a8a85;
-  --color-series-3: #4a4a46;
-  --color-status-block: #1a1a1a;
-  --color-status-escalate: #c98a12;
-  --color-status-allow: #2e7d4f;
-  --color-status-detect: #6b6b66;
+  /* Status chips: solid tints so contrast is predictable. */
+  --color-block-bg: #2c1316;
+  --color-block-ink: #ffcdcd;
+  --color-block-line: #7a2a2e;
+  --color-flag-bg: #2a1f0b;
+  --color-flag-ink: #fcd9a0;
+  --color-flag-line: #6b4a12;
+  --color-detect-bg: #1f1a3d;
+  --color-detect-ink: #dcd5ff;
+  --color-detect-line: #4b3f8f;
+  --color-ok-bg: #0f2a1d;
+  --color-ok-ink: #b4ebcb;
+  --color-ok-line: #1f5c3c;
+  --color-low-bg: #1e2532;
+  --color-low-ink: #c6cddb;
+  --color-stop: #e5484d;
+
+  /* Names used by the original components (charts, rails). */
+  --color-series-1: #338ced;
+  --color-series-2: #e76624;
+  --color-series-3: #00a888;
+  --color-status-block: #e5484d;
+  --color-status-escalate: #d98a14;
+  --color-status-allow: #30a46c;
+  --color-status-detect: #9b8afb;
 
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
   /* Type scale (px values on purpose: the rest of the layout keeps rem-based spacing). */
-  --text-body: 14px;
+  --text-body: 15px;
   --text-body--line-height: 1.45;
   --text-eyebrow: 12px;
   --text-eyebrow--line-height: 1.3;
@@ -124,7 +135,7 @@
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 body {
@@ -136,7 +147,7 @@ body {
 }
 
 ::selection {
-  background: var(--color-accent-wash);
+  background: color-mix(in oklab, var(--color-accent) 40%, transparent);
   color: var(--color-ink);
 }
 
@@ -155,7 +166,8 @@ html:has(dialog[open]:modal) {
 }
 
 dialog::backdrop {
-  background: rgb(26 26 26 / 0.36);
+  background: rgb(3 5 9 / 0.72);
+  backdrop-filter: blur(2px);
 }
 
 @media (prefers-reduced-motion: reduce) {

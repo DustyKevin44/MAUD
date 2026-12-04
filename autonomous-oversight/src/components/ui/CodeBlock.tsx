@@ -51,7 +51,7 @@ export function CopyButton({ text, label = "Copy", className }: { text: string; 
           ? "border-ok-line bg-ok-bg text-ok-ink"
           : state === "failed"
             ? "border-flag-line bg-flag-bg text-flag-ink"
-            : "border-line-strong bg-panel text-ink hover:bg-panel-2",
+            : "border-line-strong bg-panel-2 text-ink hover:bg-panel-3",
         className,
       )}
       aria-live="polite"
@@ -79,8 +79,8 @@ export function CodeBlock({
   copyLabel?: string;
 }) {
   return (
-    <div className={cn("overflow-hidden rounded-[12px] border border-line bg-panel-2", className)}>
-      <div className="flex items-center justify-between gap-3 border-b border-line bg-panel px-3 py-1.5 sm:px-4">
+    <div className={cn("overflow-hidden rounded-[12px] border border-line bg-page", className)}>
+      <div className="flex items-center justify-between gap-3 border-b border-line bg-panel-2 px-3 py-1.5 sm:px-4">
         <span className="min-w-0 truncate font-mono text-[12px] font-semibold text-ink-3">{title ?? "JSON"}</span>
         <CopyButton text={code} label={copyLabel} />
       </div>

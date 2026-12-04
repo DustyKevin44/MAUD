@@ -49,7 +49,7 @@ function CloseButton({ onClose, label }: { onClose: () => void; label: string })
       type="button"
       onClick={onClose}
       aria-label={label}
-      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[8px] border border-line-strong bg-panel px-3 text-[13px] font-semibold text-ink hover:bg-panel-2"
+      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[8px] border border-line-strong bg-panel-2 px-3 text-[13px] font-semibold text-ink hover:bg-panel-3"
     >
       <X aria-hidden className="size-4" />
       Close
@@ -129,7 +129,7 @@ export function Sheet({
       aria-labelledby={titleId}
       onClose={ownClose(onClose)}
       {...backdrop}
-      className={cn("fixed m-0 border-line bg-panel p-0 text-ink shadow-2xl backdrop:animate-fade", SHEET_SIDE[side])}
+      className={cn("fixed m-0 border-line-strong bg-panel p-0 text-ink shadow-[0_24px_80px_rgb(0_0_0/0.6)] backdrop:animate-fade", SHEET_SIDE[side])}
     >
       {open ? (
         <div className="flex h-full flex-col">
@@ -172,7 +172,7 @@ export function Dialog({
       onClose={ownClose(onClose)}
       {...backdrop}
       className={cn(
-        "m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-[12px] border border-line bg-panel p-0 text-ink shadow-2xl animate-fade",
+        "m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-[12px] border border-line-strong bg-panel p-0 text-ink shadow-[0_24px_80px_rgb(0_0_0/0.6)] animate-fade",
         widthClass,
       )}
     >

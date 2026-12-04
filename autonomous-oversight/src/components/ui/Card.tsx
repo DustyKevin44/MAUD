@@ -63,7 +63,7 @@ export function EmptyState({
       role={tone === "error" ? "alert" : undefined}
       className={cn(
         "flex flex-col items-center justify-center gap-3 rounded-[12px] border border-dashed px-6 py-10 text-center",
-        tone === "error" ? "border-flag-line bg-flag-bg/50" : "border-line-strong bg-panel",
+        tone === "error" ? "border-flag-line bg-flag-bg" : "border-line-strong bg-panel",
       )}
     >
       <Icon aria-hidden className={cn("size-8", tone === "error" ? "text-flag-ink" : "text-ink-4")} />

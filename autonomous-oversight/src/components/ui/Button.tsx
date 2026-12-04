@@ -7,10 +7,10 @@ type Variant = "primary" | "secondary" | "ghost" | "danger";
 type Size = "sm" | "md" | "lg";
 
 const VARIANT: Record<Variant, string> = {
-  primary: "border-transparent bg-accent text-white hover:bg-accent-hover",
-  secondary: "border-line-strong bg-panel text-ink hover:bg-panel-2 hover:border-ink-4",
+  primary: "border-transparent bg-accent-strong text-white shadow-[0_0_0_1px_rgb(110_168_254/0.25),0_8px_24px_-8px_rgb(47_111_219/0.7)] hover:bg-accent-hover",
+  secondary: "border-line-strong bg-panel-2 text-ink hover:bg-panel-3 hover:border-ink-4",
   ghost: "border-transparent bg-transparent text-ink-2 hover:bg-panel-3 hover:text-ink",
-  danger: "border-transparent bg-stop text-white hover:bg-ink-2",
+  danger: "border-block-line bg-block-bg text-block-ink hover:bg-block/20",
 };
 
 /** Every size keeps a 44px minimum touch target; sm only tightens padding and type. */
@@ -87,7 +87,7 @@ export function Toggle({
   onChange,
   label,
   description,
-  className = "rounded-[12px] border border-line bg-panel p-3 hover:border-line-strong",
+  className = "rounded-[12px] border border-line bg-panel-2 p-3 hover:border-line-strong",
 }: {
   checked: boolean;
   onChange: (next: boolean) => void;
@@ -105,12 +105,12 @@ export function Toggle({
         onClick={() => onChange(!checked)}
         className={cn(
           "relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors",
-          checked ? "border-accent bg-accent" : "border-line-strong bg-panel-3",
+          checked ? "border-accent-strong bg-accent-strong" : "border-line-strong bg-panel-3",
         )}
       >
         <span
           aria-hidden
-          className={cn("inline-block size-[18px] rounded-full bg-white shadow-sm transition-transform", checked ? "translate-x-[22px]" : "translate-x-[2px]")}
+          className={cn("inline-block size-[18px] rounded-full bg-ink shadow-sm transition-transform", checked ? "translate-x-[22px]" : "translate-x-[2px]")}
         />
       </button>
       <span className="min-w-0">
