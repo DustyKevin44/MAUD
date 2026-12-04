@@ -1,18 +1,23 @@
 /**
- * The dashboard's colour language. Status colours always ship with an icon + label
- * (never colour alone). Full class strings so Tailwind can see them.
+ * The dashboard's colour language (light theme). Status colours always ship with an icon or
+ * shape + a text label (never colour alone). Full class strings so Tailwind can see them.
+ *
+ * block    = stopped before it ran (dark, like the "Blocked" pill)
+ * escalate = paused / flagged for a human (amber)
+ * allow    = all clear (green)
+ * detect   = found across days (neutral ink; the hollow ring marker carries the meaning)
  */
 export type Tone = "block" | "escalate" | "allow" | "detect" | "high" | "info" | "neutral" | "accent";
 
 export const TONE_CHIP: Record<Tone, string> = {
-  block: "border-red-500/70 bg-red-500/15 text-red-100",
-  escalate: "border-amber-400/70 bg-amber-400/15 text-amber-100",
-  allow: "border-emerald-500/70 bg-emerald-500/15 text-emerald-100",
-  detect: "border-violet-400/70 bg-violet-500/20 text-violet-100",
-  high: "border-orange-500/70 bg-orange-500/15 text-orange-100",
-  info: "border-sky-400/60 bg-sky-500/15 text-sky-100",
-  neutral: "border-line-strong bg-white/5 text-ink-2",
-  accent: "border-series-1/70 bg-series-1/15 text-sky-100",
+  block: "border-stop bg-stop text-white",
+  escalate: "border-flag-line bg-flag-bg text-flag-ink",
+  allow: "border-ok-line bg-ok-bg text-ok-ink",
+  detect: "border-line-strong bg-panel text-ink-2",
+  high: "border-flag-line bg-flag-bg text-flag-ink",
+  info: "border-accent-line bg-accent-wash text-accent",
+  neutral: "border-line bg-low-bg text-low-ink",
+  accent: "border-accent-line bg-accent-wash text-accent",
 };
 
 /** Solid fill (bars, dots, rails). */
@@ -21,43 +26,43 @@ export const TONE_FILL: Record<Tone, string> = {
   escalate: "bg-status-escalate",
   allow: "bg-status-allow",
   detect: "bg-status-detect",
-  high: "bg-orange-500",
-  info: "bg-sky-400",
+  high: "bg-status-escalate",
+  info: "bg-accent",
   neutral: "bg-line-strong",
-  accent: "bg-series-1",
+  accent: "bg-accent",
 };
 
 /** Icon colour (icons may wear the status hue; text stays in text inks). */
 export const TONE_ICON: Record<Tone, string> = {
-  block: "text-red-400",
-  escalate: "text-amber-300",
-  allow: "text-emerald-400",
-  detect: "text-violet-300",
-  high: "text-orange-400",
-  info: "text-sky-300",
+  block: "text-ink",
+  escalate: "text-flag-ink",
+  allow: "text-ok-ink",
+  detect: "text-ink-2",
+  high: "text-flag-ink",
+  info: "text-accent",
   neutral: "text-ink-3",
-  accent: "text-sky-300",
+  accent: "text-accent",
 };
 
 export const TONE_BORDER: Record<Tone, string> = {
-  block: "border-red-500/80",
-  escalate: "border-amber-400/80",
-  allow: "border-emerald-500/80",
-  detect: "border-violet-400/80",
-  high: "border-orange-500/80",
-  info: "border-sky-400/70",
+  block: "border-stop",
+  escalate: "border-flag-line",
+  allow: "border-ok-line",
+  detect: "border-line-strong",
+  high: "border-flag-line",
+  info: "border-accent-line",
   neutral: "border-line",
-  accent: "border-series-1/80",
+  accent: "border-accent-line",
 };
 
-/** Soft panel wash for big banners. */
+/** Soft panel wash for banners. */
 export const TONE_WASH: Record<Tone, string> = {
-  block: "bg-red-500/12",
-  escalate: "bg-amber-400/12",
-  allow: "bg-emerald-500/12",
-  detect: "bg-violet-500/12",
-  high: "bg-orange-500/12",
-  info: "bg-sky-500/10",
+  block: "bg-panel",
+  escalate: "bg-flag-bg/60",
+  allow: "bg-ok-bg/60",
+  detect: "bg-panel",
+  high: "bg-flag-bg/60",
+  info: "bg-accent-wash",
   neutral: "bg-panel-2",
-  accent: "bg-series-1/10",
+  accent: "bg-accent-wash",
 };

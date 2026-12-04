@@ -46,12 +46,12 @@ export function CopyButton({ text, label = "Copy", className }: { text: string; 
       type="button"
       onClick={onCopy}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[15px] font-semibold transition-colors",
+        "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[8px] border px-3 text-[13px] font-semibold transition-colors",
         state === "copied"
-          ? "border-emerald-500/70 bg-emerald-500/15 text-emerald-100"
+          ? "border-ok-line bg-ok-bg text-ok-ink"
           : state === "failed"
-            ? "border-amber-400/70 bg-amber-400/15 text-amber-100"
-            : "border-line-strong bg-panel-3 text-ink hover:bg-panel-2",
+            ? "border-flag-line bg-flag-bg text-flag-ink"
+            : "border-line-strong bg-panel text-ink hover:bg-panel-2",
         className,
       )}
       aria-live="polite"
@@ -73,20 +73,21 @@ export function CodeBlock({
   code: string;
   title?: string;
   maxHeightClass?: string;
-  /** Wrap long lines (no horizontal scroll on the projector). */
+  /** Wrap long lines (no horizontal scroll). */
   wrap?: boolean;
   className?: string;
   copyLabel?: string;
 }) {
   return (
-    <div className={cn("overflow-hidden rounded-xl border border-line-strong bg-[#0b0f17]", className)}>
-      <div className="flex items-center justify-between gap-3 border-b border-line bg-panel-2 px-4 py-2">
-        <span className="truncate font-mono text-[15px] font-semibold text-ink-2">{title ?? "JSON"}</span>
+    <div className={cn("overflow-hidden rounded-[12px] border border-line bg-panel-2", className)}>
+      <div className="flex items-center justify-between gap-3 border-b border-line bg-panel px-3 py-1.5 sm:px-4">
+        <span className="min-w-0 truncate font-mono text-[12px] font-semibold text-ink-3">{title ?? "JSON"}</span>
         <CopyButton text={code} label={copyLabel} />
       </div>
       <pre
+        tabIndex={0}
         className={cn(
-          "overflow-auto p-4 font-mono text-[15px] leading-relaxed text-sky-50",
+          "overflow-auto p-3 font-mono text-[12.5px] leading-relaxed text-ink sm:p-4",
           wrap ? "whitespace-pre-wrap break-words" : "whitespace-pre",
           maxHeightClass,
         )}
