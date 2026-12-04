@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ArrowDown, ArrowUp, CircleCheck, CircleX, Cpu, FlaskConical, Info, LoaderCircle, RotateCcw, Shapes, Sparkles, Table2, Terminal, TriangleExclamationPoint, WifiOff, Zap, Telescope } from "lucide-react";
 import type { EvalComparison, EvalSystemId, EvalSystemResult, ScenarioOutcome } from "@/types/dashboard";
 import { EVAL_SYSTEM_LABELS } from "@/types/dashboard";
-import type { SimRunEvalEntry, SimRunSummary } from "@/types/sim";
+import type { SimNonPlantedComparison, SimRunEvalEntry, SimRunSummary } from "@/types/sim";
 import { SLOW_AUDITOR_LABELS } from "@/types/verdict";
 import { Card, CardHeader, EmptyState } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -260,7 +260,15 @@ function DatasetSwitcher({
   );
 }
 
-function Scorecard({ ev, simRun }: { ev: EvalComparison; simRun?: SimRunSummary }) {
+function Scorecard({
+  ev,
+  simRun,
+  nonPlanted,
+}: {
+  ev: EvalComparison;
+  simRun?: SimRunSummary;
+  nonPlanted?: SimNonPlantedComparison;
+}) {
   const systems = ev.systems;
   const systemIds = systems.map((s) => s.systemId);
   const recallNa = METRICS[0].naReason?.(ev) != null;
@@ -384,7 +392,7 @@ function Scorecard({ ev, simRun }: { ev: EvalComparison; simRun?: SimRunSummary 
           title="Per-scenario matrix"
           subtitle="✓ = right call (violation/injection caught, decoy left alone) · ✗ = missed or false alarm · chip = which path caught it"
         />
-        {ev.scenarios.length ? (
+        {ev.scenarios.length || (nonPlanted && nonPlanted.total > 0) ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[56rem] text-left">
               <thead>
@@ -423,6 +431,37 @@ function Scorecard({ ev, simRun }: { ev: EvalComparison; simRun?: SimRunSummary 
                     ))}
                   </tr>
                 ))}
+                {nonPlanted && nonPlanted.total > 0 ? (
+                  <tr className="border-b border-line align-top bg-panel-2/30">
+                    <td className="py-3 pr-4">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge tone="neutral" size="sm">
+                          routine
+                        </Badge>
+                      </div>
+                      <div className="mt-1 text-lg font-semibold text-ink">Non-planted routine events</div>
+                      <span className="text-[15px] text-ink-2">{fmtInt(nonPlanted.total)} routine events not part of any planted scenario</span>
+                    </td>
+                    {systemIds.map((id) => {
+                      const flaggedCount = nonPlanted.flaggedBySystem[id] ?? 0;
+                      const clean = flaggedCount === 0;
+                      return (
+                        <td key={id} className="py-3 pr-4">
+                          <span className="inline-flex items-center gap-2">
+                            {clean ? (
+                              <CircleCheck aria-hidden className="size-6 shrink-0 text-emerald-400" />
+                            ) : (
+                              <CircleX aria-hidden className="size-6 shrink-0 text-red-400" />
+                            )}
+                            <span className="text-base font-semibold text-ink">
+                              {fmtInt(flaggedCount)} / {fmtInt(nonPlanted.total)} false alarms
+                            </span>
+                          </span>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ) : null}
               </tbody>
             </table>
           </div>
@@ -502,7 +541,7 @@ export function BenchmarkScorecard({ state, onRetry }: { state: DashboardLoadSta
             />
             <SimRunResults run={activeSim.summary} />
           </Card>
-          <Scorecard ev={activeSim.eval} simRun={activeSim.summary} />
+          <Scorecard ev={activeSim.eval} simRun={activeSim.summary} nonPlanted={activeSim.nonPlanted} />
         </>
       ) : data.eval ? (
         <Scorecard ev={data.eval} />

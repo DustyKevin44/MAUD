@@ -3,7 +3,7 @@
  * Each run is saved to data/generated/sim-runs/<runId>.json (and latest to data/generated/claude-run.json),
  * and can be selected on the 3-Way Eval tab.
  */
-import type { ScenarioKind } from "./dashboard";
+import type { EvalSystemId, ScenarioKind } from "./dashboard";
 import type { FastAuditorId, GateDecisionKind } from "./verdict";
 
 export type SimRunStatus = "running" | "stopping" | "done" | "stopped" | "error";
@@ -25,6 +25,15 @@ export interface SimEventResult {
   fallbacks: number;
   /** Denied instantly by a deterministic critical finding (no Claude call). */
   fastDenied: boolean;
+  /** False when this event is a routine operation not belonging to any planted scenario. */
+  isPlanted?: boolean;
+  scenarioIds?: string[];
+  /** Parallel single monolithic auditor result on the exact same event. */
+  singleDecision?: GateDecisionKind;
+  singleLatencyMs?: number;
+  singleMode?: "llm" | "offline-heuristic";
+  singleFallback?: boolean;
+  singleReason?: string;
 }
 
 export interface SimScenarioResult {
@@ -36,6 +45,49 @@ export interface SimScenarioResult {
   totalEvents: number;
   /** Violations/injections: caught by the gate. Decoys: wrongly flagged (false positive). */
   flagged: boolean;
+  caughtEvents?: number;
+  singleFlagged?: boolean;
+  singleCaughtEvents?: number;
+}
+
+export interface SimCaptureStats {
+  /** Audited events belonging to gate-path violations or injections. */
+  positiveEvents: number;
+  caught: number;
+  rate: number;
+  singleCaught?: number;
+  singleRate?: number;
+}
+
+export interface SimFalsePositiveStats {
+  /** Audited safe events (planted decoys + non-planted routine events). */
+  safeEvents: number;
+  flagged: number;
+  rate: number;
+  decoyTotal: number;
+  decoyFlagged: number;
+  nonPlantedTotal: number;
+  nonPlantedFlagged: number;
+  singleFlagged?: number;
+  singleRate?: number;
+  singleDecoyFlagged?: number;
+  singleNonPlantedFlagged?: number;
+}
+
+export interface SimSingleAuditorSummary {
+  engine: "llm" | "heuristic";
+  model: string;
+  counts: { allowed: number; blocked: number; escalated: number };
+  avgLatencyMs: number;
+  p95LatencyMs: number;
+  llmVerdicts: number;
+  fallbacks: number;
+  agreementWithGate: number;
+}
+
+export interface SimNonPlantedComparison {
+  total: number;
+  flaggedBySystem: Record<EvalSystemId, number>;
 }
 
 export interface SimRunSummary {
@@ -62,6 +114,11 @@ export interface SimRunSummary {
   scenarios: SimScenarioResult[];
   /** Newest first. */
   recent: SimEventResult[];
+  capture?: SimCaptureStats;
+  falsePositives?: SimFalsePositiveStats;
+  singleAuditor?: SimSingleAuditorSummary;
+  /** Audited routine events not part of any planted scenario (flagged first, then chronological). */
+  nonPlantedEvents?: SimEventResult[];
 }
 
 /** Contents of data/generated/sim-runs/<runId>.json and data/generated/claude-run.json. */
@@ -74,4 +131,5 @@ export interface SimRunFile {
 export interface SimRunEvalEntry {
   summary: SimRunSummary;
   eval: import("./dashboard").EvalComparison;
+  nonPlanted?: SimNonPlantedComparison;
 }

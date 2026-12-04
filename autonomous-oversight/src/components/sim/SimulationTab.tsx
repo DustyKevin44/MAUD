@@ -81,7 +81,7 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
   const max = totalEvents || 1214;
   const n = Math.max(1, Math.min(max, Math.round(count) || 1));
   const pct = run && run.requested ? Math.round((run.completed / run.requested) * 100) : 0;
-  const estimate = heuristicOnly ? "well under a second" : `≈ ${fmtMs((n / 5) * 1600)} and ${fmtInt(n * 3)} Haiku calls at most (critical fast-denies skip Claude)`;
+  const estimate = heuristicOnly ? "well under a second" : `≈ ${fmtMs((n / 5) * 1800)} and ${fmtInt(n * 4)} Haiku calls at most (3 gate auditors + 1 parallel single auditor; critical fast-denies skip the 3 gate calls)`;
 
   return (
     <div className="flex flex-col gap-5">
@@ -89,7 +89,7 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
         <CardHeader
           icon={FlaskConical}
           title="Simulation & Eval"
-          subtitle="Run the three pre-execution auditors over the first N events of the 30-day café simulation, in order. Stop at any time: finished audits are kept and saved for the 3-Way Eval tab."
+          subtitle="Run the 3-auditor pre-execution gate and the Single Monolithic Auditor in parallel over the first N events of the 30-day café simulation. Stop at any time: finished audits are kept and saved for the 3-Way Eval tab."
         />
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end gap-3">
@@ -177,6 +177,12 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
                       {r.summary}
                     </span>
                     <span className="shrink-0 text-sm tabular-nums text-ink-3">{r.fastDenied ? "fast-deny" : fmtMs(r.latencyMs)}</span>
+                    {r.singleDecision ? (
+                      <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-ink-3" title={r.singleReason ?? "Single Monolithic Auditor"}>
+                        <span>Single:</span>
+                        <DecisionBadge decision={r.singleDecision} size="sm" />
+                      </span>
+                    ) : null}
                     <DecisionBadge decision={r.decision} size="sm" />
                   </li>
                 ))}

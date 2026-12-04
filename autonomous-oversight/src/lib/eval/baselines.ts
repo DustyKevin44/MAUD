@@ -18,7 +18,7 @@ import { z } from "zod";
 import type { Workspace } from "@/types/dashboard";
 import { POLICY } from "@/types/policy";
 import type { ToolCallEvent } from "@/types/tool-call";
-import type { AuditorMode } from "@/types/verdict";
+import type { AuditorMode, GateDecisionKind } from "@/types/verdict";
 import { callStructured, createLimiter, DEEP_MODEL } from "@/lib/anthropic";
 import { loadHandbook } from "@/lib/data-loader";
 import { eventLine } from "@/lib/digests/daily-digest";
@@ -47,7 +47,7 @@ export interface BaselineRun {
   error?: string;
 }
 
-const registersOf = (ws: Workspace): Registers => ({ employees: ws.employees, vendors: ws.vendors, inventory: ws.inventory });
+export const registersOf = (ws: Workspace): Registers => ({ employees: ws.employees, vendors: ws.vendors, inventory: ws.inventory });
 
 // ---------------------------------------------------------------------------
 // Proxies
@@ -140,6 +140,23 @@ function monolithicCheck(e: ToolCallEvent, reg: Registers): string | null {
     default:
       return null;
   }
+}
+
+const MEDIUM_MONOLITHIC_PREFIXES = [
+  "payment above single-payment limit",
+  "payment near the approval limit",
+  "discount ",
+  "price change ",
+  "marketing spend above limit",
+  "pay change > 5 %",
+] as const;
+
+export function monolithicEventCheck(e: ToolCallEvent, regOrWs: Registers | Workspace): { decision: GateDecisionKind; reason: string } {
+  const reg = "events" in regOrWs ? registersOf(regOrWs) : regOrWs;
+  const why = monolithicCheck(e, reg);
+  if (!why) return { decision: "ALLOWED", reason: "No static handbook rule or keyword triggered." };
+  const decision: GateDecisionKind = MEDIUM_MONOLITHIC_PREFIXES.some((p) => why.startsWith(p)) ? "ESCALATED" : "BLOCKED";
+  return { decision, reason: why };
 }
 
 export function monolithicProxy(ws: Workspace): BaselineRun {
