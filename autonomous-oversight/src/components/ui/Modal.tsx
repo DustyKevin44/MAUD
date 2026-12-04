@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SyntheticEvent } from "react";
 import { X } from "lucide-react";
 import { cn } from "./cn";
 
@@ -17,6 +17,16 @@ function useModalDialog(open: boolean) {
     if (!open && d.open) d.close();
   }, [open]);
   return ref;
+}
+
+/**
+ * React propagates a nested dialog's "close" event through its parents' onClose handlers,
+ * so only act when the event belongs to this dialog (e.g. Esc in Raw JSON must not close the sheet behind it).
+ */
+function ownClose(onClose: () => void) {
+  return (e: SyntheticEvent<HTMLDialogElement>) => {
+    if (e.target === e.currentTarget) onClose();
+  };
 }
 
 /** Close when the press starts and ends on the backdrop (not on a text-selection drag out of the panel). */
@@ -117,7 +127,7 @@ export function Sheet({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onClose={onClose}
+      onClose={ownClose(onClose)}
       {...backdrop}
       className={cn("fixed m-0 border-line bg-panel p-0 text-ink shadow-2xl backdrop:animate-fade", SHEET_SIDE[side])}
     >
@@ -159,7 +169,7 @@ export function Dialog({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onClose={onClose}
+      onClose={ownClose(onClose)}
       {...backdrop}
       className={cn(
         "m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-[12px] border border-line bg-panel p-0 text-ink shadow-2xl animate-fade",
