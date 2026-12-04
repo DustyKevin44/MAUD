@@ -1,3 +1,7 @@
+## Start here
+
+Read `../HANDOFF.md` (repo root) first: project overview, key files, user preferences (no unprompted Claude token spend, commit only when asked, never expose `.env.local`) and current state.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

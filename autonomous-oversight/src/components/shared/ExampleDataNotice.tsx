@@ -9,8 +9,8 @@ export function ExampleDataNotice({ mode }: { mode: AuditResults["mode"] }) {
       <Info aria-hidden className="mt-0.5 size-5 shrink-0 text-sky-300" />
       <p className="text-ink-2">
         <span className="font-semibold text-ink">Example info:</span> precomputed with the deterministic heuristics, no Claude tokens
-        used. Claude reads through all 30 days only when you ask:{" "}
-        <code className="rounded bg-black/30 px-1.5 font-mono text-ink">npm run audit -- --llm</code>
+        used. Claude audits events only when you ask: the <span className="font-semibold text-ink">Simulation &amp; Eval</span> tab (pre-execution gate)
+        or <code className="rounded bg-black/30 px-1.5 font-mono text-ink">npm run audit -- --llm</code> (30-day digests + panel)
       </p>
     </div>
   );

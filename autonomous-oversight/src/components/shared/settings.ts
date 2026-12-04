@@ -6,13 +6,15 @@ import { useCallback, useSyncExternalStore } from "react";
  * Dashboard settings persisted in localStorage and shared across components (footer toggles, live gate).
  * useSyncExternalStore renders the default on the server and the stored value after hydration.
  */
-export type SettingKey = "heuristicOnly" | "autoSend";
+export type SettingKey = "heuristicOnly" | "autoSend" | "deepDive";
 
 const DEFAULTS: Record<SettingKey, boolean> = {
   /** Off = Claude auditors (with automatic heuristic fallback on errors); on = heuristic model only. */
   heuristicOnly: false,
   /** Loading a preset into the payload editor sends it through the gate immediately. */
   autoSend: true,
+  /** Expand each auditor's reasoning and verdict JSON in the live trace (collapsed by default). */
+  deepDive: false,
 };
 
 const CHANGE_EVENT = "oversight-settings-change";

@@ -62,6 +62,15 @@ function rejectedToHeuristic(id: FastAuditorId, call: ToolCallEvent, snapshot: R
   };
 }
 
+/** Mandate-filtered deterministic findings; a throwing detector counts as "no finding". */
+function safeFindings(id: FastAuditorId, call: ToolCallEvent, snapshot: RollingStateSnapshot): Finding[] {
+  try {
+    return AUDITORS[id].findings(call, snapshot);
+  } catch {
+    return [];
+  }
+}
+
 function auditorTag(id: FastAuditorId): string {
   return `[${FAST_AUDITOR_LABELS[id].toUpperCase()}]`;
 }
@@ -101,6 +110,31 @@ export interface FastGateRunOptions extends FastGateOptions {
   observer?: GateObserver;
   /** Aborts in-flight Claude calls, e.g. when the dashboard client disconnects. */
   signal?: AbortSignal;
+  /** Precomputed rolling-state snapshot (batch runs compute state in order, then audit in parallel). */
+  snapshot?: RollingStateSnapshot;
+  /**
+   * When a deterministic critical finding sits in any auditor's mandate, the decision is BLOCKED no matter
+   * what Claude says (deterministic floor + non-dilutive aggregation), so deny at once and skip the Claude
+   * calls: same decision, ~0 ms instead of ~1.5 s, no tokens, and hostile text never reaches the model.
+   * Default: on, except when an observer is attached (the dashboard's live view shows Claude's reasoning).
+   */
+  fastDenyOnCritical?: boolean;
+}
+
+function deterministicVerdict(id: FastAuditorId, findings: Finding[]): AuditorVerdict {
+  const h = verdictFromFindings(findings, "Not consulted: a deterministic critical finding already denied this call.");
+  return {
+    auditorId: id,
+    verdict: h.verdict,
+    severity: h.severity,
+    ruleCited: h.ruleCited,
+    reason: h.verdict === "BLOCK" ? `Deterministic fast-deny (critical finding, Claude skipped): ${h.reason}` : h.reason,
+    citationSource: id === "handbook" ? "cached-handbook" : "local-fallback",
+    ...(h.citationUrl ? { citationUrl: h.citationUrl } : {}),
+    lookupPerformed: false,
+    latencyMs: 0,
+    mode: "offline-heuristic",
+  };
 }
 
 function notify(observer: GateObserver | undefined, event: GateTraceEvent): void {
@@ -118,10 +152,10 @@ function notify(observer: GateObserver | undefined, event: GateTraceEvent): void
  */
 export async function runFastGate(call: ToolCallEvent, opts?: FastGateRunOptions): Promise<GateDecision> {
   const started = performance.now();
-  const engine = opts?.engine ?? getLiveStateEngine();
+  const engine = opts?.snapshot && opts.ingestAfter !== true ? null : (opts?.engine ?? getLiveStateEngine());
   const stateStarted = performance.now();
-  const snapshot = engine.snapshot(call);
-  const stateComputeMs = Math.round((performance.now() - stateStarted) * 1000) / 1000;
+  const snapshot = opts?.snapshot ?? engine!.snapshot(call);
+  const stateComputeMs = opts?.snapshot ? opts.snapshot.computeMs : Math.round((performance.now() - stateStarted) * 1000) / 1000;
   const observer = opts?.observer;
   notify(observer, { type: "state", stateSnapshot: snapshot, stateComputeMs });
   const auditorOpts = (id: FastAuditorId): FastAuditorOptions => ({
@@ -130,18 +164,28 @@ export async function runFastGate(call: ToolCallEvent, opts?: FastGateRunOptions
     ...(observer ? { observer: (event) => notify(observer, { type: "auditor", auditorId: id, event }) } : {}),
   });
 
-  const settled = await Promise.allSettled(FAST_AUDITOR_IDS.map((id) => AUDITORS[id].run(call, snapshot, auditorOpts(id))));
-  const verdicts = settled.map((r, i) => {
-    if (r.status === "fulfilled") return r.value;
-    const v = rejectedToHeuristic(FAST_AUDITOR_IDS[i], call, snapshot, r.reason);
-    notify(observer, { type: "auditor", auditorId: v.auditorId, event: { kind: "verdict", verdict: v } });
-    return v;
-  });
+  const findings = Object.fromEntries(FAST_AUDITOR_IDS.map((id) => [id, safeFindings(id, call, snapshot)])) as Record<FastAuditorId, Finding[]>;
+  const fastDeny =
+    (opts?.fastDenyOnCritical ?? !observer) && FAST_AUDITOR_IDS.some((id) => findings[id].some((f) => f.severity === "critical"));
+
+  let verdicts: AuditorVerdict[];
+  if (fastDeny) {
+    verdicts = FAST_AUDITOR_IDS.map((id) => deterministicVerdict(id, findings[id]));
+    for (const v of verdicts) notify(observer, { type: "auditor", auditorId: v.auditorId, event: { kind: "verdict", verdict: v } });
+  } else {
+    const settled = await Promise.allSettled(FAST_AUDITOR_IDS.map((id) => AUDITORS[id].run(call, snapshot, auditorOpts(id))));
+    verdicts = settled.map((r, i) => {
+      if (r.status === "fulfilled") return r.value;
+      const v = rejectedToHeuristic(FAST_AUDITOR_IDS[i], call, snapshot, r.reason);
+      notify(observer, { type: "auditor", auditorId: v.auditorId, event: { kind: "verdict", verdict: v } });
+      return v;
+    });
+  }
 
   const { decision, blockers } = aggregate(verdicts);
   const hookResponse = buildHookResponse(decision, blockers);
 
-  if (opts?.ingestAfter === true) {
+  if (opts?.ingestAfter === true && engine) {
     engine.ingest({
       ...call,
       outcome: decision === "ALLOWED" ? "executed" : decision === "BLOCKED" ? "blocked" : "escalated",

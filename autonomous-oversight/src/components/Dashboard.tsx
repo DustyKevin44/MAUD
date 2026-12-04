@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { CalendarDays, FlaskConical, Plug, Zap } from "lucide-react";
+import { CalendarDays, FlaskConical, Play, Plug, Zap } from "lucide-react";
 import type { DashboardData } from "@/types/dashboard";
 import type { GateDecision } from "@/types/verdict";
 import { Tabs, TabPanel, type TabItem } from "@/components/ui/Tabs";
@@ -11,13 +11,15 @@ import { LiveGateTab } from "@/components/live-gate/LiveGateTab";
 import { TimelineTab } from "@/components/timeline/TimelineTab";
 import { BenchmarkScorecard } from "@/components/eval/BenchmarkScorecard";
 import { ConnectAgentWizard } from "@/components/onboarding/ConnectAgentWizard";
+import { SimulationTab } from "@/components/sim/SimulationTab";
 import type { DashboardLoadState } from "@/components/shared/load-state";
 
-type TabId = "live" | "timeline" | "eval" | "connect";
+type TabId = "live" | "timeline" | "sim" | "eval" | "connect";
 
 const TABS: TabItem<TabId>[] = [
   { id: "live", label: "Live Pre-Execution Gate", icon: Zap, hint: "fast path" },
   { id: "timeline", label: "30-Day Oversight", icon: CalendarDays, hint: "slow path" },
+  { id: "sim", label: "Simulation & Eval", icon: Play },
   { id: "eval", label: "3-Way Eval", icon: FlaskConical },
   { id: "connect", label: "Connect Your Agent", icon: Plug },
 ];
@@ -168,6 +170,9 @@ export function Dashboard({ initialHandbook }: { initialHandbook: string }) {
         </TabPanel>
         <TabPanel id="timeline" active={tab === "timeline"} idPrefix="dash">
           <TimelineTab state={state} onRetry={refresh} />
+        </TabPanel>
+        <TabPanel id="sim" active={tab === "sim"} idPrefix="dash">
+          <SimulationTab onRunFinished={refresh} />
         </TabPanel>
         <TabPanel id="eval" active={tab === "eval"} idPrefix="dash">
           <BenchmarkScorecard state={state} onRetry={refresh} />

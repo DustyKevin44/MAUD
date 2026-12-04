@@ -28,6 +28,8 @@ npm run dev        # dashboard at http://localhost:3000
 
 The sticky footer has two Live Gate switches (saved in the browser): **Heuristic model** (deterministic rules, no Claude calls) and **Auto-send presets** (clicking a preset loads it into the payload editor and sends it).
 
+The **Simulation & Eval** tab (`#sim`) runs the three pre-execution auditors over the first N of the ~1,200 simulated events (Claude, or the heuristic model per the footer switch). Stop keeps finished audits; results go to `data/generated/claude-run.json` and the 3-Way Eval tab.
+
 Dashboard tabs can be deep-linked: `#live` (pre-execution gate), `#timeline` (30-day oversight),
 `#eval` (3-way benchmark), `#connect` (onboarding wizard).
 

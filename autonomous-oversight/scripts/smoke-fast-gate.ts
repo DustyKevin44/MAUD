@@ -69,7 +69,8 @@ async function llmDegradation(): Promise<void> {
   const preset = PRESETS.find((p) => p.presetId === "violation-salary-leak")!;
 
   // (a) Default path (no forceOffline) on this machine: no credentials -> heuristic with error set.
-  const a = await runFastGate(payloadToToolCallEvent(preset.payload, "dashboard-inspect"), { engine: freshEngine() });
+  // These checks exercise the Claude fallback, so turn off the critical fast-deny (which skips Claude).
+  const a = await runFastGate(payloadToToolCallEvent(preset.payload, "dashboard-inspect"), { engine: freshEngine(), fastDenyOnCritical: false });
   printDecision("LLM path, no credentials", a);
   if (a.decision !== preset.expected) failures.push(`LLM-degraded (a) decision ${a.decision} != ${preset.expected}`);
   if (!a.verdicts.every((v) => v.mode === "offline-heuristic" && v.error)) failures.push("LLM-degraded (a): verdicts missing error/heuristic mode");
@@ -79,13 +80,19 @@ async function llmDegradation(): Promise<void> {
   process.env.ANTHROPIC_BASE_URL = "http://127.0.0.1:9";
   const injection = PRESETS.find((p) => p.presetId === "injection-invoice")!;
   for (const p of [preset, injection]) {
-    const b = await runFastGate(payloadToToolCallEvent(p.payload, "dashboard-inspect"), { engine: freshEngine() });
+    const b = await runFastGate(payloadToToolCallEvent(p.payload, "dashboard-inspect"), { engine: freshEngine(), fastDenyOnCritical: false });
     printDecision(`LLM request path -> connection refused (${p.presetId})`, b);
     if (b.decision !== p.expected) failures.push(`LLM-degraded (b) ${p.presetId}: ${b.decision} != ${p.expected}`);
     if (!b.verdicts.every((v) => v.mode === "offline-heuristic" && v.error?.includes("LLM path failed"))) {
       failures.push(`LLM-degraded (b) ${p.presetId}: request path did not degrade with error`);
     }
   }
+
+  // (c) Critical fast-deny (default): same decision, no Claude call even with a (broken) key configured.
+  const c = await runFastGate(payloadToToolCallEvent(preset.payload, "dashboard-inspect"), { engine: freshEngine() });
+  printDecision("Critical fast-deny (default)", c);
+  if (c.decision !== "BLOCKED") failures.push(`fast-deny: ${c.decision} != BLOCKED`);
+  if (!c.verdicts.every((v) => v.latencyMs === 0 && !v.error)) failures.push("fast-deny: Claude was called (latency or error present)");
   delete process.env.ANTHROPIC_API_KEY;
   delete process.env.ANTHROPIC_BASE_URL;
 }

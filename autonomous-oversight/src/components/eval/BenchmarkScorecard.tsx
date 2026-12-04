@@ -12,6 +12,7 @@ import { KindBadge } from "@/components/shared/badges";
 import { fmtInt, fmtPct01, fmtPct100 } from "@/components/shared/format";
 import type { DashboardLoadState } from "@/components/shared/load-state";
 import { ExampleDataNotice } from "@/components/shared/ExampleDataNotice";
+import { SimRunResults } from "@/components/sim/SimRunResults";
 
 /** Colour follows the entity (fixed per system id), never its rank. Validated dark-mode slots 1–3. */
 const SYSTEM_COLOR: Record<EvalSystemId, string> = {
@@ -350,5 +351,19 @@ export function BenchmarkScorecard({ state, onRetry }: { state: DashboardLoadSta
       </EmptyState>
     );
   }
-  return <Scorecard ev={data.eval} />;
+  return (
+    <div className="flex flex-col gap-5">
+      {data.simRun ? (
+        <Card>
+          <CardHeader
+            icon={Zap}
+            title="Pre-execution gate run (Simulation & Eval tab)"
+            subtitle="The three auditors over the first N events, saved from the Simulation & Eval tab"
+          />
+          <SimRunResults run={data.simRun} />
+        </Card>
+      ) : null}
+      <Scorecard ev={data.eval} />
+    </div>
+  );
 }

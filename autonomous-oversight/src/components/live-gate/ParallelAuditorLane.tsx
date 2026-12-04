@@ -26,6 +26,7 @@ import { TONE_BORDER, TONE_ICON, TONE_WASH, type Tone } from "@/components/ui/to
 import { Badge } from "@/components/ui/Badge";
 import { CitationBadge, LookupBadge, ModeBadge, SeverityBadge, verdictTone } from "@/components/shared/badges";
 import { fmtMs } from "@/components/shared/format";
+import { useSetting } from "@/components/shared/settings";
 import type { LaneActivity, LaneTrace, TraceItem } from "./gate-stream";
 
 export const AUDITOR_META: Record<FastAuditorId, { icon: LucideIcon; label: string; scope: string }> = {
@@ -81,7 +82,7 @@ function toolArgs(input: unknown): string {
   return s.length > 140 ? `${s.slice(0, 139)}…` : s;
 }
 
-function TraceLine({ item }: { item: TraceItem }) {
+function TraceLine({ item, deepDive }: { item: TraceItem; deepDive: boolean }) {
   if (item.kind === "step") {
     const s = STEP_TONE[item.tone];
     const Icon = s.icon;
@@ -104,29 +105,34 @@ function TraceLine({ item }: { item: TraceItem }) {
       </p>
     );
   }
+  // Reasoning and verdict JSON are dropdowns: collapsed by default, expanded by the footer's Deep dive toggle.
+  // key={String(deepDive)} remounts the <details> so flipping the toggle opens/closes all of them.
   if (item.kind === "thinking") {
     return (
-      <div className="my-1.5 border-l-2 border-sky-300/50 pl-2.5">
-        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-sky-300">
-          <Brain aria-hidden className="size-3.5" /> Thinking (summarized)
-        </div>
+      <details key={String(deepDive)} open={deepDive} className="group my-1.5 border-l-2 border-sky-300/50 pl-2.5">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-sky-300">
+          <ChevronRight aria-hidden className="size-3.5 transition-transform group-open:rotate-90" />
+          <Brain aria-hidden className="size-3.5" /> Reasoning (summarized) · {item.text.length} chars
+        </summary>
         <p className="whitespace-pre-wrap break-words italic text-ink-2">{item.text}</p>
-      </div>
+      </details>
     );
   }
   return (
-    <div className="my-1.5">
-      <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-3">
-        <PenLine aria-hidden className="size-3.5" /> Verdict JSON
-      </div>
+    <details key={String(deepDive)} open={deepDive} className="group my-1.5">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-3">
+        <ChevronRight aria-hidden className="size-3.5 transition-transform group-open:rotate-90" />
+        <PenLine aria-hidden className="size-3.5" /> Verdict JSON · {item.text.length} chars
+      </summary>
       <p className="whitespace-pre-wrap break-all font-mono text-[14px] leading-snug text-sky-100">{item.text}</p>
-    </div>
+    </details>
   );
 }
 
 /** Scrolls itself to the newest line while the auditor works. */
 function TraceBox({ items, live, placeholder }: { items: TraceItem[]; live: boolean; placeholder: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [deepDive] = useSetting("deepDive");
   const last = items[items.length - 1];
   const growth = `${items.length}:${last && (last.kind === "thinking" || last.kind === "output") ? last.text.length : 0}`;
   useEffect(() => {
@@ -140,7 +146,7 @@ function TraceBox({ items, live, placeholder }: { items: TraceItem[]; live: bool
       className="h-60 overflow-y-auto rounded-xl border border-line bg-[#0b0f17] px-3 py-2 text-[15px] leading-relaxed"
       aria-label="Live trace"
     >
-      {items.length === 0 ? <p className="py-0.5 text-ink-3">{placeholder}</p> : items.map((it, i) => <TraceLine key={i} item={it} />)}
+      {items.length === 0 ? <p className="py-0.5 text-ink-3">{placeholder}</p> : items.map((it, i) => <TraceLine key={i} item={it} deepDive={deepDive} />)}
       {live ? <span aria-hidden className="ml-6 inline-block h-4 w-2 animate-pulse rounded-sm bg-sky-300 align-middle" /> : null}
     </div>
   );

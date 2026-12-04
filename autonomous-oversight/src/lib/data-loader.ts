@@ -13,6 +13,7 @@ import type {
   LiveLogEntry,
   Workspace,
 } from "@/types/dashboard";
+import type { SimRunSummary } from "@/types/sim";
 
 export const DATA_DIR = path.join(process.cwd(), "data");
 export const GENERATED_DIR = path.join(DATA_DIR, "generated");
@@ -27,6 +28,8 @@ export const GENERATED_FILES = {
   audit: path.join(GENERATED_DIR, "audit-results.json"),
   eval: path.join(GENERATED_DIR, "eval-comparison.json"),
   liveLog: path.join(GENERATED_DIR, "live-audit-log.jsonl"),
+  /** Simulation & Eval tab run (fast gate over the first N events). */
+  simRun: path.join(GENERATED_DIR, "claude-run.json"),
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -136,6 +139,7 @@ export function loadDashboardData(liveLogLimit = 50): DashboardData {
     audit: readJson<AuditResults>(GENERATED_FILES.audit) ?? EMPTY_AUDIT,
     eval: readJson<EvalComparison>(GENERATED_FILES.eval),
     liveLog,
+    simRun: readJson<{ summary: SimRunSummary }>(GENERATED_FILES.simRun)?.summary ?? null,
   };
 }
 

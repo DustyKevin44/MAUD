@@ -181,6 +181,8 @@ export interface DashboardData {
   eval: EvalComparison | null;
   /** Most recent live hook entries (newest first, capped). */
   liveLog: LiveLogEntry[];
+  /** Last Simulation & Eval run (data/generated/claude-run.json), if any. */
+  simRun?: import("./sim").SimRunSummary | null;
 }
 
 // ---------------------------------------------------------------------------

@@ -8,6 +8,7 @@ import { useSetting } from "@/components/shared/settings";
 export function DashboardFooter() {
   const [heuristicOnly, setHeuristicOnly] = useSetting("heuristicOnly");
   const [autoSend, setAutoSend] = useSetting("autoSend");
+  const [deepDive, setDeepDive] = useSetting("deepDive");
   const EngineIcon = heuristicOnly ? Cpu : Sparkles;
 
   return (
@@ -29,6 +30,13 @@ export function DashboardFooter() {
         className="items-center rounded-xl px-2 py-1.5 hover:bg-panel-2"
         label="Auto-send presets"
         description={autoSend ? "Loading a preset sends it through the gate" : "Load a preset, then press Send"}
+      />
+      <Toggle
+        checked={deepDive}
+        onChange={setDeepDive}
+        className="items-center rounded-xl px-2 py-1.5 hover:bg-panel-2"
+        label="Deep dive"
+        description={deepDive ? "Reasoning and verdict JSON expanded" : "Reasoning and verdict JSON collapsed"}
       />
       <span className="ml-auto flex items-center gap-2 text-[15px] text-ink-3">
         <EngineIcon aria-hidden className="size-4" />
