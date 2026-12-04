@@ -199,3 +199,15 @@ These paths will not be edited, renamed, moved, reformatted or deleted. All are 
 - **Severity per rule.** It is computed inline and not exported.
 
 **Hand-off from `/demo` to the dashboard.** Live results are not part of the 30-day alert list. The dashboard opens them from sessionStorage, falling back to `liveLog`. They appear as "Live checks" and are not counted in the verdict.
+
+## 8. Outcome (2026-12-05)
+
+**Decision changed after review:** the light, grayscale theme from the brief was dropped. The site uses a dark theme that refines the original projector palette. Status is shown as Blocked (red), Paused (amber), Detected (violet) and All clear (green), always with an icon and label. The mark colours pass the dataviz validator for colour-blind separation on the dark surface.
+
+**Pages**
+- `/`: pitch, one button ("Watch it live" → `/demo`) and an abstract gate diagram. Old `/#live`, `/#timeline`, `/#sim`, `/#eval` and `/#connect` links redirect to the new pages.
+- `/dashboard`: verdict, the three gate auditors (with the rules each cites most), the alert queue (`?alert=`), day tiles with digests (`?day=`) and live checks handed over from the Demo page.
+- `/demo`: setup facts, 3-way scoreboard, gate settings, the live gate (logic unchanged) and an "Open in dashboard" hand-off.
+- `/technical?tab=`: Auditors, Rules, Audit log, Evaluation, Simulation, Connect.
+
+**Removed (frontend only, replaced by the pages above):** the single-page shell `Dashboard.tsx`, `DashboardHeader.tsx`, `components/timeline/*` and `ui/Drawer.tsx`. `DashboardFooter` became the inline `GateSettings` card.
