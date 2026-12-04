@@ -17,7 +17,7 @@ function collapseModes(modes: AuditorMode[]): AuditorMode | "mixed" | null {
 }
 
 /** Auditor mode: the last live gate decision wins; otherwise derived from the stored alerts / digests. */
-function deriveAuditorMode(
+export function deriveAuditorMode(
   lastDecision: GateDecision | null,
   data: DashboardData | null,
 ): { mode: AuditorMode | "mixed"; model?: string; from: string } | null {

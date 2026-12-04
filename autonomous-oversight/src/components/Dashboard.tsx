@@ -1,9 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { CalendarDays, FlaskConical, Play, Plug, Zap } from "lucide-react";
-import type { DashboardData } from "@/types/dashboard";
-import type { GateDecision } from "@/types/verdict";
 import { Tabs, TabPanel, type TabItem } from "@/components/ui/Tabs";
 import { DashboardHeader } from "@/components/DashboardHeader";
 import { DashboardFooter } from "@/components/DashboardFooter";
@@ -12,7 +10,13 @@ import { TimelineTab } from "@/components/timeline/TimelineTab";
 import { BenchmarkScorecard } from "@/components/eval/BenchmarkScorecard";
 import { ConnectAgentWizard } from "@/components/onboarding/ConnectAgentWizard";
 import { SimulationTab } from "@/components/sim/SimulationTab";
-import type { DashboardLoadState } from "@/components/shared/load-state";
+import {
+  DashboardDataProvider,
+  LIVE_POLL_MS,
+  useDashboardData,
+  useDashboardPolling,
+  useRefetchOnOpen,
+} from "@/components/shared/DashboardDataProvider";
 
 type TabId = "live" | "timeline" | "sim" | "eval" | "connect";
 
@@ -23,8 +27,6 @@ const TABS: TabItem<TabId>[] = [
   { id: "eval", label: "3-Way Eval", icon: FlaskConical },
   { id: "connect", label: "Connect Your Agent", icon: Plug },
 ];
-
-const LIVE_POLL_MS = 10_000;
 
 // Active tab lives in the URL hash (#live, #timeline, #eval, #connect) so the presenter can deep-link.
 // useSyncExternalStore renders "live" on the server and switches after hydration without a mismatch.
@@ -51,122 +53,23 @@ function writeTab(id: TabId) {
   window.dispatchEvent(new Event(TAB_EVENT));
 }
 
-/** Cheap change-signature so polling doesn't re-render 1,200 events for nothing. */
-function signature(d: DashboardData): string {
-  const ll = d.liveLog ?? [];
-  const sr = d.simRuns ?? [];
-  return [
-    d.source,
-    d.workspace?.meta?.generatedAt,
-    d.workspace?.events?.length,
-    d.digests?.length,
-    d.audit?.generatedAt,
-    d.eval?.generatedAt ?? "no-eval",
-    ll.length,
-    ll[0]?.receivedAt ?? "",
-    sr.length,
-    sr.map((r) => `${r.summary.runId}:${r.summary.status}:${r.summary.completed}:${r.summary.finishedAt ?? ""}`).join(","),
-  ].join("|");
-}
-
-function isDashboardData(x: unknown): x is DashboardData {
-  if (!x || typeof x !== "object") return false;
-  const d = x as Partial<DashboardData>;
+/** Legacy single-page dashboard (still served at / until the new Home lands). Data comes from the shared provider. */
+export function Dashboard({ initialHandbook }: { initialHandbook: string }) {
   return (
-    (d.source === "mock" || d.source === "generated") &&
-    !!d.workspace &&
-    Array.isArray(d.workspace.events) &&
-    Array.isArray(d.digests) &&
-    !!d.audit
+    <DashboardDataProvider>
+      <LegacyDashboard initialHandbook={initialHandbook} />
+    </DashboardDataProvider>
   );
 }
 
-async function describeHttpError(res: Response): Promise<string> {
-  let detail = "";
-  try {
-    const body: unknown = await res.json();
-    if (body && typeof body === "object" && "error" in body) detail = String((body as { error: unknown }).error);
-  } catch {
-    // non-JSON error body
-  }
-  if (res.status === 404) return "GET /api/dashboard is not available yet (404). The API route may still be under construction.";
-  return `GET /api/dashboard failed (${res.status}${res.statusText ? ` ${res.statusText}` : ""})${detail ? `: ${detail}` : ""}`;
-}
-
-type LoadResult = { ok: true; data: DashboardData } | { ok: false; error: string };
-
-/** Pure fetch + validation; never touches React state. */
-async function loadDashboard(): Promise<LoadResult> {
-  try {
-    const res = await fetch("/api/dashboard", { cache: "no-store", headers: { accept: "application/json" } });
-    if (!res.ok) return { ok: false, error: await describeHttpError(res) };
-    const body: unknown = await res.json();
-    if (!isDashboardData(body)) return { ok: false, error: "GET /api/dashboard returned an unexpected payload shape." };
-    return { ok: true, data: body };
-  } catch (err) {
-    return {
-      ok: false,
-      error:
-        err instanceof TypeError
-          ? "Could not reach /api/dashboard — is the Next.js server running?"
-          : `Failed to load /api/dashboard: ${err instanceof Error ? err.message : String(err)}`,
-    };
-  }
-}
-
-export function Dashboard({ initialHandbook }: { initialHandbook: string }) {
+function LegacyDashboard({ initialHandbook }: { initialHandbook: string }) {
   const tab = useSyncExternalStore(subscribeTab, readTab, () => "live" as TabId);
-  const [state, setState] = useState<DashboardLoadState>({ data: null, error: null, loading: true, refreshing: false });
-  const [lastDecision, setLastDecision] = useState<GateDecision | null>(null);
-  const sigRef = useRef<string>("");
-
-  // State updates live in a .then() callback (never synchronously inside an effect body).
-  const applyResult = useCallback((r: LoadResult) => {
-    if (!r.ok) {
-      setState((s) => ({ ...s, error: r.error, loading: false, refreshing: false }));
-      return;
-    }
-    const sig = signature(r.data);
-    if (sig === sigRef.current) {
-      setState((s) => (s.loading || s.refreshing || s.error ? { ...s, loading: false, refreshing: false, error: null } : s));
-      return;
-    }
-    sigRef.current = sig;
-    setState({ data: r.data, error: null, loading: false, refreshing: false });
-  }, []);
-
-  const fetchDashboard = useCallback(() => loadDashboard().then(applyResult), [applyResult]);
-
-  useEffect(() => {
-    void fetchDashboard();
-  }, [fetchDashboard]);
+  const { state, refresh, lastDecision, onDecision } = useDashboardData();
 
   // Light polling while the live gate is on screen, so real Claude Code hook traffic shows up in the feed.
-  useEffect(() => {
-    if (tab !== "live") return;
-    const id = window.setInterval(() => void fetchDashboard(), LIVE_POLL_MS);
-    return () => window.clearInterval(id);
-  }, [tab, fetchDashboard]);
-
+  useDashboardPolling(tab === "live", LIVE_POLL_MS);
   // Refresh when opening 3-Way Eval so newly generated Simulation & Eval runs appear immediately.
-  useEffect(() => {
-    if (tab !== "eval") return;
-    void fetchDashboard();
-  }, [tab, fetchDashboard]);
-
-  const refresh = useCallback(() => {
-    setState((s) => ({ ...s, refreshing: true }));
-    void fetchDashboard();
-  }, [fetchDashboard]);
-
-  const onDecision = useCallback(
-    (d: GateDecision) => {
-      setLastDecision(d);
-      // Pick up any live-log entry the gateway wrote for this inspection.
-      void fetchDashboard();
-    },
-    [fetchDashboard],
-  );
+  useRefetchOnOpen(tab === "eval");
 
   return (
     <div className="mx-auto flex w-full max-w-[1880px] flex-col gap-5 px-5 py-5 xl:px-8">
