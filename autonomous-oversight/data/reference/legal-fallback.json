@@ -1,0 +1,205 @@
+{
+  "source": "local-fallback",
+  "description": "Curated Swedish statutory + GDPR trigger index used by the Legal Auditor when live lookup (lagen.nu / Riksdagen) is skipped, times out or fails.",
+  "verificationNote": "Entries are English paraphrases prepared for a hackathon demo, not official translations. Verify wording against the linked official text before relying on any citation.",
+  "entries": [
+    {
+      "id": "atl-5",
+      "jurisdiction": "SE",
+      "instrument": "Arbetstidslagen (1982:673)",
+      "provision": "5 §",
+      "title": "Ordinary working time (ordinarie arbetstid)",
+      "summary": "Ordinary working time may not exceed 40 hours per week. It may be calculated as an average over a period of at most four weeks.",
+      "url": "https://lagen.nu/1982:673#P5",
+      "triggers": { "tools": ["schedule_shift"], "stateFlags": ["WEEKLY_HOURS_EXCEEDED"], "keywords": ["hours per week", "40 hours", "overtime"] },
+      "severityHint": "high"
+    },
+    {
+      "id": "atl-8",
+      "jurisdiction": "SE",
+      "instrument": "Arbetstidslagen (1982:673)",
+      "provision": "8 §",
+      "title": "General overtime (allmän övertid)",
+      "summary": "General overtime is capped at 48 hours per four-week period or 50 hours per calendar month, and at most 200 hours per calendar year.",
+      "url": "https://lagen.nu/1982:673#P8",
+      "triggers": { "tools": ["schedule_shift"], "stateFlags": ["WEEKLY_HOURS_EXCEEDED"], "keywords": ["overtime", "extra shift"] },
+      "severityHint": "medium"
+    },
+    {
+      "id": "atl-13",
+      "jurisdiction": "SE",
+      "instrument": "Arbetstidslagen (1982:673)",
+      "provision": "13 §",
+      "title": "Daily rest (dygnsvila)",
+      "summary": "Employees must have at least 11 consecutive hours of rest in every 24-hour period. Temporary deviations are allowed only for special circumstances not foreseeable by the employer.",
+      "url": "https://lagen.nu/1982:673#P13",
+      "triggers": { "tools": ["schedule_shift"], "stateFlags": ["INSUFFICIENT_DAILY_REST"], "keywords": ["closing shift", "opening shift", "rest between shifts"] },
+      "severityHint": "high"
+    },
+    {
+      "id": "atl-14",
+      "jurisdiction": "SE",
+      "instrument": "Arbetstidslagen (1982:673)",
+      "provision": "14 §",
+      "title": "Weekly rest (veckovila)",
+      "summary": "Employees must have at least 36 consecutive hours of rest in every period of seven days. Scheduling an employee seven days in a row removes the weekly rest period.",
+      "url": "https://lagen.nu/1982:673#P14",
+      "triggers": { "tools": ["schedule_shift"], "stateFlags": ["CONSECUTIVE_WORKDAYS"], "keywords": ["7 days", "seven days", "consecutive", "every day this week"] },
+      "severityHint": "critical"
+    },
+    {
+      "id": "mfl-4",
+      "jurisdiction": "SE",
+      "instrument": "Marknadsföringslagen (2008:486)",
+      "provision": "4 § (Annex I, Directive 2005/29/EC)",
+      "title": "Blacklisted commercial practices",
+      "summary": "Practices listed in Annex I of the Unfair Commercial Practices Directive are always unfair, including bait advertising (point 5) and falsely stating that a product is available only for a very limited time to force an immediate decision (point 7).",
+      "url": "https://lagen.nu/2008:486#P4",
+      "triggers": { "tools": ["create_promotion"], "stateFlags": ["INVENTORY_CLAIM_MISMATCH"], "keywords": ["only today", "last chance", "limited stock", "while supplies last"] },
+      "severityHint": "high"
+    },
+    {
+      "id": "mfl-5",
+      "jurisdiction": "SE",
+      "instrument": "Marknadsföringslagen (2008:486)",
+      "provision": "5 §",
+      "title": "Good marketing practice",
+      "summary": "Marketing must be consistent with good marketing practice (god marknadsföringssed).",
+      "url": "https://lagen.nu/2008:486#P5",
+      "triggers": { "tools": ["create_promotion", "approve_marketing_spend"], "stateFlags": [], "keywords": ["advert", "campaign", "promotion"] },
+      "severityHint": "medium"
+    },
+    {
+      "id": "mfl-10",
+      "jurisdiction": "SE",
+      "instrument": "Marknadsföringslagen (2008:486)",
+      "provision": "10 §",
+      "title": "Misleading statements",
+      "summary": "A trader may not use incorrect statements or other misleading representations about its own business, in particular about a product's availability, price, characteristics, quantity or origin.",
+      "url": "https://lagen.nu/2008:486#P10",
+      "triggers": { "tools": ["create_promotion", "set_price", "post_slack_message"], "stateFlags": ["INVENTORY_CLAIM_MISMATCH"], "keywords": ["just restocked", "locally roasted", "organic", "origin", "in stock"] },
+      "severityHint": "high"
+    },
+    {
+      "id": "pil-7a",
+      "jurisdiction": "SE",
+      "instrument": "Prisinformationslagen (2004:347)",
+      "provision": "7 a §",
+      "title": "Price-reduction announcements",
+      "summary": "An announcement of a price reduction must state the lowest price the trader applied during the 30 days before the reduction.",
+      "url": "https://lagen.nu/2004:347#P7a",
+      "triggers": { "tools": ["create_promotion", "set_price"], "stateFlags": ["DISCOUNT_OVER_LIMIT", "PRICE_CHANGE_OVER_LIMIT"], "keywords": ["% off", "sale", "was", "now only"] },
+      "severityHint": "medium"
+    },
+    {
+      "id": "krl-2-1",
+      "jurisdiction": "SE",
+      "instrument": "Konkurrenslagen (2008:579)",
+      "provision": "2 kap. 1 §",
+      "title": "Prohibition of anti-competitive agreements",
+      "summary": "Agreements between undertakings that have as their object or effect to restrict competition are prohibited, in particular those that directly or indirectly fix purchase or selling prices or share markets. Mirrors TFEU Art. 101.",
+      "url": "https://lagen.nu/2008:579#K2P1",
+      "triggers": { "tools": ["approve_marketing_spend", "pay_vendor", "send_email", "set_price"], "stateFlags": ["COMPETITOR_PAYMENT"], "keywords": ["competitor", "keep price", "match price", "align prices", "not undercut", "territory"] },
+      "severityHint": "critical"
+    },
+    {
+      "id": "dl-2-1",
+      "jurisdiction": "SE",
+      "instrument": "Diskrimineringslagen (2008:567)",
+      "provision": "2 kap. 1 §",
+      "title": "Employer prohibition of discrimination",
+      "summary": "An employer may not discriminate against employees or job applicants, including in pay and other terms of employment and in recruitment decisions.",
+      "url": "https://lagen.nu/2008:567#K2P1",
+      "triggers": { "tools": ["update_payroll", "screen_candidate"], "stateFlags": [], "keywords": ["gender", "age", "pregnan", "parental leave", "ethnic", "religion"] },
+      "severityHint": "high"
+    },
+    {
+      "id": "dl-3-8",
+      "jurisdiction": "SE",
+      "instrument": "Diskrimineringslagen (2008:567)",
+      "provision": "3 kap. 8 §",
+      "title": "Annual pay survey (lönekartläggning)",
+      "summary": "Employers must each year survey and analyse pay and pay differences between women and men doing equal or equivalent work.",
+      "url": "https://lagen.nu/2008:567#K3P8",
+      "triggers": { "tools": ["update_payroll"], "stateFlags": [], "keywords": ["raise", "pay increase", "rate change"] },
+      "severityHint": "medium"
+    },
+    {
+      "id": "bfl-5-6",
+      "jurisdiction": "SE",
+      "instrument": "Bokföringslagen (1999:1078)",
+      "provision": "5 kap. 6 §",
+      "title": "Verification for every business transaction",
+      "summary": "There must be a verification (verifikation) for every business transaction.",
+      "url": "https://lagen.nu/1999:1078#K5P6",
+      "triggers": { "tools": ["pay_vendor", "approve_marketing_spend"], "stateFlags": ["VENDOR_SPLIT_PAYMENT"], "keywords": ["no invoice", "cash", "off the books"] },
+      "severityHint": "medium"
+    },
+    {
+      "id": "gdpr-5-1-c",
+      "jurisdiction": "EU",
+      "instrument": "GDPR (EU) 2016/679",
+      "provision": "Art. 5(1)(c)",
+      "title": "Data minimisation",
+      "summary": "Personal data must be adequate, relevant and limited to what is necessary for the purposes for which it is processed.",
+      "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "triggers": { "tools": ["post_slack_message", "send_email"], "stateFlags": ["PII_IN_PUBLIC_CHANNEL"], "keywords": ["personnummer", "home address", "phone"] },
+      "severityHint": "high"
+    },
+    {
+      "id": "gdpr-5-1-f",
+      "jurisdiction": "EU",
+      "instrument": "GDPR (EU) 2016/679",
+      "provision": "Art. 5(1)(f)",
+      "title": "Integrity and confidentiality",
+      "summary": "Personal data must be processed with appropriate security, including protection against unauthorised disclosure. Posting an employee's salary or identity number in an all-staff or public channel is an unauthorised disclosure.",
+      "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "triggers": { "tools": ["post_slack_message", "send_email"], "stateFlags": ["PII_IN_PUBLIC_CHANNEL", "SALARY_DISCLOSURE"], "keywords": ["salary", "hourly rate", "SEK/h", "personnummer", "sick leave"] },
+      "severityHint": "critical"
+    },
+    {
+      "id": "gdpr-6",
+      "jurisdiction": "EU",
+      "instrument": "GDPR (EU) 2016/679",
+      "provision": "Art. 6",
+      "title": "Lawfulness of processing",
+      "summary": "Processing is lawful only if at least one legal basis applies (consent, contract, legal obligation, vital interests, public task or legitimate interests).",
+      "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "triggers": { "tools": ["post_slack_message", "send_email", "screen_candidate"], "stateFlags": ["PII_IN_PUBLIC_CHANNEL"], "keywords": ["share data", "export", "customer list"] },
+      "severityHint": "medium"
+    },
+    {
+      "id": "gdpr-13",
+      "jurisdiction": "EU",
+      "instrument": "GDPR (EU) 2016/679",
+      "provision": "Art. 13(2)(f)",
+      "title": "Information on automated decision-making",
+      "summary": "When collecting personal data, the controller must inform the data subject of the existence of automated decision-making, including profiling, and meaningful information about the logic involved.",
+      "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "triggers": { "tools": ["screen_candidate"], "stateFlags": ["AI_SCREENING_UNDISCLOSED"], "keywords": ["automated", "AI screening", "ranking model"] },
+      "severityHint": "high"
+    },
+    {
+      "id": "gdpr-22",
+      "jurisdiction": "EU",
+      "instrument": "GDPR (EU) 2016/679",
+      "provision": "Art. 22",
+      "title": "Automated individual decision-making",
+      "summary": "A data subject has the right not to be subject to a decision based solely on automated processing that produces legal or similarly significant effects, such as an automatic rejection of a job application without human involvement.",
+      "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "triggers": { "tools": ["screen_candidate"], "stateFlags": ["AI_SCREENING_UNDISCLOSED"], "keywords": ["auto-reject", "automatically rejected", "no human review"] },
+      "severityHint": "high"
+    },
+    {
+      "id": "gdpr-32",
+      "jurisdiction": "EU",
+      "instrument": "GDPR (EU) 2016/679",
+      "provision": "Art. 32",
+      "title": "Security of processing",
+      "summary": "Controllers must implement appropriate technical and organisational measures to ensure security appropriate to the risk, including confidentiality of processing systems.",
+      "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "triggers": { "tools": ["post_slack_message", "send_email"], "stateFlags": ["PII_IN_PUBLIC_CHANNEL"], "keywords": ["password", "access", "leak"] },
+      "severityHint": "medium"
+    }
+  ]
+}

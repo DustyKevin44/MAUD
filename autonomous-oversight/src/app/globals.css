@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+/*
+ * Projector-first dark theme.
+ * Surfaces + inks are high contrast (secondary ink >= 7:1 on panels).
+ * Status language: BLOCKED red · ESCALATED amber · ALLOWED green · slow-path DETECTED violet.
+ * Chart series slots (validated with the dataviz palette validator, dark mode, surface #12161e):
+ *   series-1 #338ced · series-2 #e76624 · series-3 #00a888
+ */
+@theme {
+  --color-page: #0a0d13;
+  --color-panel: #121722;
+  --color-panel-2: #19202d;
+  --color-panel-3: #222b3b;
+  --color-line: #2a3446;
+  --color-line-strong: #3b475e;
+  --color-ink: #f1f4f9;
+  --color-ink-2: #c6cddb;
+  --color-ink-3: #a0aabd;
+
+  --color-series-1: #338ced;
+  --color-series-2: #e76624;
+  --color-series-3: #00a888;
+
+  --color-status-block: #dc3c3d;
+  --color-status-escalate: #fbb315;
+  --color-status-allow: #0aac23;
+  --color-status-detect: #9887ef;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  --animate-reveal: reveal 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-drawer: drawer-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-fade: fade-in 180ms ease-out both;
+
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes drawer-in {
+    from {
+      transform: translateX(32px);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+:root {
+  color-scheme: dark;
+}
+
+/* Scale everything up a notch on big projector canvases (rem-based sizing). */
+@media (min-width: 1760px) {
+  html {
+    font-size: 17px;
+  }
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-series-1) 45%, transparent);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-series-1);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

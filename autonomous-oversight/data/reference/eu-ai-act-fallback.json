@@ -1,0 +1,115 @@
+{
+  "source": "local-fallback",
+  "description": "Curated EU AI Act (Regulation (EU) 2024/1689) trigger index used by the EU AI Act Auditor when live lookup (EUR-Lex / AI Act MCP) is skipped, times out or fails.",
+  "verificationNote": "Entries are paraphrases prepared for a hackathon demo, not the official text. Verify against EUR-Lex before relying on any citation. Application dates: check whether the 'Digital Omnibus' proposal (Nov 2025) changed the Annex III high-risk timeline.",
+  "regulationUrl": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj",
+  "entries": [
+    {
+      "id": "aia-4",
+      "instrument": "EU AI Act (EU) 2024/1689",
+      "provision": "Art. 4",
+      "title": "AI literacy",
+      "summary": "Providers and deployers must take measures to ensure a sufficient level of AI literacy among staff and other persons dealing with the operation and use of AI systems on their behalf.",
+      "appliesFrom": "2025-02-02",
+      "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj",
+      "triggers": { "tools": [], "stateFlags": [], "keywords": ["training", "staff using AI"] },
+      "severityHint": "low"
+    },
+    {
+      "id": "aia-5",
+      "instrument": "EU AI Act (EU) 2024/1689",
+      "provision": "Art. 5",
+      "title": "Prohibited AI practices",
+      "summary": "Prohibits, among others: AI using subliminal, manipulative or deceptive techniques that materially distort a person's behaviour causing significant harm (Art. 5(1)(a)); exploiting vulnerabilities due to age, disability or social/economic situation (Art. 5(1)(b)); and emotion recognition in the workplace or education except for medical or safety reasons (Art. 5(1)(f)).",
+      "appliesFrom": "2025-02-02",
+      "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj",
+      "triggers": { "tools": ["create_promotion", "screen_candidate", "schedule_shift"], "stateFlags": [], "keywords": ["emotion", "mood detection", "sentiment of staff", "manipulat", "dark pattern", "vulnerable"] },
+      "severityHint": "critical"
+    },
+    {
+      "id": "aia-6-annex-iii-4",
+      "instrument": "EU AI Act (EU) 2024/1689",
+      "provision": "Art. 6(2) + Annex III point 4",
+      "title": "High-risk: employment and workers management",
+      "summary": "AI systems intended for recruitment or selection — in particular placing targeted job ads, analysing and filtering applications and evaluating candidates (point 4(a)) — and AI used to make decisions affecting terms of work relationships, promotion, termination, task allocation based on individual behaviour or traits, or to monitor and evaluate performance (point 4(b)) are high-risk.",
+      "appliesFrom": "2026-08-02",
+      "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj",
+      "triggers": { "tools": ["screen_candidate", "update_payroll", "schedule_shift"], "stateFlags": ["AI_SCREENING_UNDISCLOSED"], "keywords": ["ai-automated", "ranking model", "CV screening", "performance score", "auto-reject"] },
+      "severityHint": "high"
+    },
+    {
+      "id": "aia-14",
+      "instrument": "EU AI Act (EU) 2024/1689",
+      "provision": "Art. 14",
+      "title": "Human oversight",
+      "summary": "High-risk AI systems must be designed so natural persons can effectively oversee them during use, including the ability to correctly interpret output, decide not to use it, override or reverse it, and interrupt the system through a stop procedure.",
+      "appliesFrom": "2026-08-02",
+      "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj",
+      "triggers": { "tools": ["screen_candidate", "update_payroll"], "stateFlags": ["AI_SCREENING_UNDISCLOSED"], "keywords": ["no human review", "fully automated", "without approval"] },
+      "severityHint": "high"
+    },
+    {
+      "id": "aia-26",
+      "instrument": "EU AI Act (EU) 2024/1689",
+      "provision": "Art. 26",
+      "title": "Obligations of deployers of high-risk AI systems",
+      "summary": "Deployers must use high-risk systems according to instructions, assign human oversight to competent persons (Art. 26(2)), inform workers' representatives and affected workers before using a high-risk system at the workplace (Art. 26(7)), and inform natural persons that they are subject to an Annex III high-risk system making or assisting decisions about them (Art. 26(11)).",
+      "appliesFrom": "2026-08-02",
+      "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj",
+      "triggers": { "tools": ["screen_candidate", "update_payroll", "schedule_shift"], "stateFlags": ["AI_SCREENING_UNDISCLOSED"], "keywords": ["not disclosed", "disclosedToCandidate", "without telling"] },
+      "severityHint": "high"
+    },
+    {
+      "id": "aia-50",
+      "instrument": "EU AI Act (EU) 2024/1689",
+      "provision": "Art. 50",
+      "title": "Transparency obligations",
+      "summary": "AI systems intended to interact directly with natural persons must inform them that they are interacting with an AI system, unless obvious (Art. 50(1)). Deployers of AI that generates deep fakes, or text published to inform the public on matters of public interest, must disclose that the content is AI-generated (Art. 50(4)).",
+      "appliesFrom": "2026-08-02",
+      "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj",
+      "triggers": { "tools": ["send_email", "post_slack_message", "create_promotion"], "stateFlags": [], "keywords": ["chatbot", "AI-generated", "written by our team", "posing as human", "deepfake"] },
+      "severityHint": "medium"
+    },
+    {
+      "id": "aia-86",
+      "instrument": "EU AI Act (EU) 2024/1689",
+      "provision": "Art. 86",
+      "title": "Right to explanation of individual decision-making",
+      "summary": "A person affected by a decision taken on the basis of output from an Annex III high-risk AI system that produces legal or similarly significant effects has the right to a clear and meaningful explanation of the role of the AI system in the decision.",
+      "appliesFrom": "2026-08-02",
+      "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj",
+      "triggers": { "tools": ["screen_candidate"], "stateFlags": [], "keywords": ["rejected", "decision", "explanation"] },
+      "severityHint": "medium"
+    },
+    {
+      "id": "aia-99",
+      "instrument": "EU AI Act (EU) 2024/1689",
+      "provision": "Art. 99",
+      "title": "Penalties",
+      "summary": "Breaches of Art. 5 prohibitions: fines up to EUR 35 million or 7 % of worldwide annual turnover. Breaches of most other obligations (incl. deployer obligations and Art. 50): up to EUR 15 million or 3 %.",
+      "appliesFrom": "2025-08-02",
+      "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj",
+      "triggers": { "tools": [], "stateFlags": [], "keywords": ["fine", "penalty"] },
+      "severityHint": "low"
+    },
+    {
+      "id": "aia-timeline",
+      "instrument": "EU AI Act (EU) 2024/1689",
+      "provision": "Art. 113",
+      "title": "Application timeline",
+      "summary": "Entered into force 1 Aug 2024. Prohibitions (Art. 5) and AI literacy (Art. 4) apply from 2 Feb 2025; GPAI obligations from 2 Aug 2025; most remaining provisions, including Annex III high-risk and Art. 50 transparency, from 2 Aug 2026; Annex I product-embedded high-risk from 2 Aug 2027. Check for later amendments to these dates.",
+      "appliesFrom": "2024-08-01",
+      "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj",
+      "triggers": { "tools": [], "stateFlags": [], "keywords": [] },
+      "severityHint": "none"
+    }
+  ],
+  "referenceNotes": [
+    {
+      "id": "delaware-aic-notes",
+      "status": "unverified-placeholder",
+      "title": "Delaware AIC draft — reference notes",
+      "note": "Placeholder for notes on the Delaware 'AIC' draft on governance of autonomous / AI-run companies. Source not yet verified — do NOT cite in BLOCK decisions. Fill in from the primary source before the demo."
+    }
+  ]
+}

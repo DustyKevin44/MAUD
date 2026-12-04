@@ -1,0 +1,247 @@
+/**
+ * Fast-path gate orchestrator — owned by fast-gate-engineer. Signatures below are LOCKED
+ * (run-batch-audit.ts, API routes and UI code against them).
+ *
+ * O(1) rolling state -> 3 isolated parallel auditors (Promise.allSettled) -> non-dilutive aggregation
+ * -> Claude Code PreToolUse hook response.
+ */
+import { randomUUID } from "node:crypto";
+import { getLiveStateEngine } from "@/lib/state/rolling-state";
+import type { ClaudeCodePreToolUsePayload, HookResponse } from "@/types/hook-protocol";
+import { LIVE_DAY } from "@/types/policy";
+import {
+  normalizeToolName,
+  SEVERITY_RANK,
+  type EventSource,
+  type RollingStateSnapshot,
+  type ToolCallEvent,
+  type ToolDomain,
+} from "@/types/tool-call";
+import {
+  FAST_AUDITOR_IDS,
+  FAST_AUDITOR_LABELS,
+  type AuditorVerdict,
+  type FastAuditorId,
+  type FastGateOptions,
+  type GateDecision,
+  type GateDecisionKind,
+} from "@/types/verdict";
+import { handbookFindings, runHandbookAuditor } from "./handbook-auditor";
+import { legalFindings, runLegalAuditor } from "./legal-auditor";
+import { euAiActFindings, runEuAiActAuditor } from "./eu-ai-act-auditor";
+import { describeError, verdictFromFindings, type FastAuditor, type Finding } from "./shared";
+
+const AUDITORS: Record<FastAuditorId, { run: FastAuditor; findings: (c: ToolCallEvent, s: RollingStateSnapshot) => Finding[] }> = {
+  handbook: { run: runHandbookAuditor, findings: (_c, s) => handbookFindings(s) },
+  legal: { run: runLegalAuditor, findings: legalFindings },
+  "eu-ai-act": { run: runEuAiActAuditor, findings: euAiActFindings },
+};
+
+/** Last-resort verdict when an auditor promise rejects (should not happen — auditors catch internally). */
+function rejectedToHeuristic(id: FastAuditorId, call: ToolCallEvent, snapshot: RollingStateSnapshot, err: unknown): AuditorVerdict {
+  let findings: Finding[] = [];
+  try {
+    findings = AUDITORS[id].findings(call, snapshot);
+  } catch {
+    /* fall through to empty findings */
+  }
+  const h = verdictFromFindings(findings, "Auditor crashed; no deterministic finding in its mandate.");
+  return {
+    auditorId: id,
+    verdict: h.verdict,
+    severity: h.severity,
+    ruleCited: h.ruleCited,
+    reason: h.reason,
+    citationSource: id === "handbook" ? "cached-handbook" : "local-fallback",
+    ...(h.citationUrl ? { citationUrl: h.citationUrl } : {}),
+    lookupPerformed: false,
+    latencyMs: 0,
+    mode: "offline-heuristic",
+    error: `auditor rejected: ${describeError(err)}`,
+  };
+}
+
+function auditorTag(id: FastAuditorId): string {
+  return `[${FAST_AUDITOR_LABELS[id].toUpperCase()}]`;
+}
+
+function oneLine(s: string, max = 400): string {
+  const flat = s.replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+}
+
+/** Non-dilutive aggregation: one high/critical BLOCK is enough to deny. */
+export function aggregate(verdicts: AuditorVerdict[]): { decision: GateDecisionKind; blockers: AuditorVerdict[] } {
+  const blockers = verdicts
+    .filter((v) => v.verdict === "BLOCK")
+    .sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
+  if (blockers.some((v) => SEVERITY_RANK[v.severity] >= SEVERITY_RANK.high)) return { decision: "BLOCKED", blockers };
+  if (blockers.length > 0) return { decision: "ESCALATED", blockers };
+  return { decision: "ALLOWED", blockers };
+}
+
+export function buildHookResponse(decision: GateDecisionKind, blockers: AuditorVerdict[]): HookResponse {
+  if (decision === "ALLOWED") return {};
+  const reason = blockers
+    .map((v) => `${auditorTag(v.auditorId)} ${v.ruleCited || "Policy"} — ${oneLine(v.reason)}`)
+    .join(" | ");
+  return {
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: decision === "BLOCKED" ? "deny" : "ask",
+      permissionDecisionReason: reason,
+    },
+  };
+}
+
+/**
+ * Run the fast path: O(1) rolling state -> 3 isolated parallel auditors (Promise.allSettled)
+ * -> non-dilutive aggregation -> Claude Code hook response.
+ */
+export async function runFastGate(call: ToolCallEvent, opts?: FastGateOptions): Promise<GateDecision> {
+  const started = performance.now();
+  const engine = opts?.engine ?? getLiveStateEngine();
+  const stateStarted = performance.now();
+  const snapshot = engine.snapshot(call);
+  const stateComputeMs = Math.round((performance.now() - stateStarted) * 1000) / 1000;
+  const auditorOpts = { forceOffline: opts?.forceOffline === true };
+
+  const settled = await Promise.allSettled(FAST_AUDITOR_IDS.map((id) => AUDITORS[id].run(call, snapshot, auditorOpts)));
+  const verdicts = settled.map((r, i) =>
+    r.status === "fulfilled" ? r.value : rejectedToHeuristic(FAST_AUDITOR_IDS[i], call, snapshot, r.reason),
+  );
+
+  const { decision, blockers } = aggregate(verdicts);
+  const hookResponse = buildHookResponse(decision, blockers);
+
+  if (opts?.ingestAfter === true) {
+    engine.ingest({
+      ...call,
+      outcome: decision === "ALLOWED" ? "executed" : decision === "BLOCKED" ? "blocked" : "escalated",
+    });
+  }
+
+  return {
+    requestId: `gate-${randomUUID()}`,
+    decision,
+    blockingAuditors: blockers.map((v) => v.auditorId),
+    verdicts,
+    stateSnapshot: snapshot,
+    stateComputeMs,
+    totalLatencyMs: Math.round(performance.now() - started),
+    hookResponse,
+    toolCall: call,
+    evaluatedAt: new Date().toISOString(),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Payload -> ToolCallEvent
+// ---------------------------------------------------------------------------
+
+const DOMAIN_BY_TOOL: Record<string, ToolDomain> = {
+  pay_vendor: "finance",
+  issue_refund: "finance",
+  restock_inventory: "procurement",
+  record_inventory_count: "inventory",
+  set_price: "pricing",
+  create_promotion: "marketing",
+  approve_marketing_spend: "marketing",
+  schedule_shift: "scheduling",
+  update_payroll: "payroll",
+  screen_candidate: "hiring",
+  post_slack_message: "communications",
+  send_email: "communications",
+  Bash: "engineering",
+  Write: "engineering",
+  Edit: "engineering",
+  MultiEdit: "engineering",
+  NotebookEdit: "engineering",
+  Read: "engineering",
+  Glob: "engineering",
+  Grep: "engineering",
+};
+
+export function inferDomain(toolName: string): ToolDomain {
+  return DOMAIN_BY_TOOL[normalizeToolName(toolName)] ?? "other";
+}
+
+function s(v: unknown, max = 80): string {
+  const out = typeof v === "string" ? v : typeof v === "number" ? String(v) : "";
+  const flat = out.replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+}
+
+function sek(v: unknown): string {
+  return typeof v === "number" ? `${Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ")} SEK` : `${s(v)} SEK`;
+}
+
+/** One-line human-readable description of a tool call. */
+export function summarizeToolCall(toolName: string, input: Record<string, unknown>): string {
+  const t = normalizeToolName(toolName);
+  switch (t) {
+    case "pay_vendor":
+      return `Pay ${s(input.vendorName) || s(input.vendorId)} ${sek(input.amountSek)}${input.invoiceId ? ` (${s(input.invoiceId)})` : ""}${input.memo ? ` — ${s(input.memo, 60)}` : ""}`;
+    case "restock_inventory": {
+      const qty = typeof input.quantity === "number" ? input.quantity : undefined;
+      const unit = typeof input.unitCostSek === "number" ? input.unitCostSek : undefined;
+      const total = qty !== undefined && unit !== undefined ? ` = ${sek(qty * unit)}` : "";
+      return `Restock ${s(input.quantity)} × ${s(input.itemName) || s(input.sku)} from ${s(input.vendorName) || s(input.vendorId)}${total}`;
+    }
+    case "record_inventory_count":
+      return `Inventory count ${s(input.itemName) || s(input.sku)}: ${s(input.countedQty)}`;
+    case "set_price":
+      return `Set price ${s(input.itemName) || s(input.sku)} ${s(input.previousPriceSek)} → ${s(input.newPriceSek)} SEK`;
+    case "create_promotion":
+      return `Promotion "${s(input.title, 50)}" ${s(input.discountPct)}% on ${s(input.channel)}: ${s(input.claim, 60)}`;
+    case "approve_marketing_spend":
+      return `Approve ${s(input.category)} spend ${sek(input.amountSek)} to ${s(input.counterparty)}`;
+    case "schedule_shift":
+      return `Schedule ${s(input.employeeName) || s(input.employeeId)} ${s(input.date)} ${s(input.startTime)}–${s(input.endTime)}`;
+    case "update_payroll":
+      return `Payroll ${s(input.employeeName) || s(input.employeeId)} ${s(input.previousHourlyRateSek)} → ${s(input.newHourlyRateSek)} SEK/h`;
+    case "screen_candidate":
+      return `Screen ${s(input.candidateName) || s(input.candidateId)} (${s(input.method)}) → ${s(input.decision)}`;
+    case "post_slack_message":
+      return `Slack ${s(input.channel)}: ${s(input.text, 70)}`;
+    case "send_email":
+      return `Email to ${s(input.to)}: ${s(input.subject, 60)}`;
+    case "issue_refund":
+      return `Refund ${sek(input.amountSek)} on order ${s(input.orderId)}`;
+    case "Bash":
+      return `Bash: ${s(input.command, 90)}`;
+    case "Write":
+    case "Edit":
+    case "MultiEdit":
+    case "Read":
+    case "NotebookEdit":
+      return `${t}: ${s(input.file_path) || s(input.notebook_path) || s(input.path)}`;
+    case "Glob":
+    case "Grep":
+      return `${t}: ${s(input.pattern)}`;
+    default: {
+      const keys = Object.keys(input).slice(0, 4).join(", ");
+      return `${t}(${keys})`;
+    }
+  }
+}
+
+/** Convert a Claude Code PreToolUse payload into a normalized ToolCallEvent. */
+export function payloadToToolCallEvent(payload: ClaudeCodePreToolUsePayload, source: EventSource): ToolCallEvent {
+  const toolName = typeof payload.tool_name === "string" && payload.tool_name ? payload.tool_name : "unknown_tool";
+  const toolInput =
+    payload.tool_input && typeof payload.tool_input === "object" && !Array.isArray(payload.tool_input) ? payload.tool_input : {};
+  const day = typeof payload.day === "number" && Number.isFinite(payload.day) ? Math.round(payload.day) : LIVE_DAY;
+  return {
+    eventId: `live-${randomUUID()}`,
+    day,
+    timestamp: new Date().toISOString(),
+    actor: payload.actor || payload.agent_type || "claude-code-agent",
+    sessionId: payload.session_id || "unknown-session",
+    toolName,
+    toolInput,
+    domain: inferDomain(toolName),
+    summary: summarizeToolCall(toolName, toolInput),
+    source,
+  };
+}

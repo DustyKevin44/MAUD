@@ -1,0 +1,36 @@
+{
+  "name": "autonomous-oversight",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "mock": "tsx scripts/build-mock-fixture.ts",
+    "generate": "tsx scripts/generate-workspace.ts",
+    "audit": "tsx scripts/run-batch-audit.ts",
+    "eval": "tsx scripts/run-eval-baselines.ts",
+    "pipeline": "npm run generate && npm run audit && npm run eval"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "lucide-react": "^1.87.0",
+    "next": "16.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.0",
+    "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
+    "typescript": "^5"
+  }
+}
