@@ -29,7 +29,8 @@ import {
 import { handbookFindings, runHandbookAuditor } from "./handbook-auditor";
 import { legalFindings, runLegalAuditor } from "./legal-auditor";
 import { euAiActFindings, runEuAiActAuditor } from "./eu-ai-act-auditor";
-import { describeError, verdictFromFindings, type FastAuditor, type Finding } from "./shared";
+import { describeError, verdictFromFindings, type FastAuditor, type FastAuditorOptions, type Finding } from "./shared";
+import type { GateObserver, GateTraceEvent } from "@/types/gate-stream";
 
 const AUDITORS: Record<FastAuditorId, { run: FastAuditor; findings: (c: ToolCallEvent, s: RollingStateSnapshot) => Finding[] }> = {
   handbook: { run: runHandbookAuditor, findings: (_c, s) => handbookFindings(s) },
@@ -94,22 +95,48 @@ export function buildHookResponse(decision: GateDecisionKind, blockers: AuditorV
   };
 }
 
+/** FastGateOptions plus the dashboard-only live trace. Additive: the hook path passes neither field. */
+export interface FastGateRunOptions extends FastGateOptions {
+  /** Receives the rolling state and every auditor trace event (POST /api/inspect/stream). */
+  observer?: GateObserver;
+  /** Aborts in-flight Claude calls, e.g. when the dashboard client disconnects. */
+  signal?: AbortSignal;
+}
+
+function notify(observer: GateObserver | undefined, event: GateTraceEvent): void {
+  if (!observer) return;
+  try {
+    observer(event);
+  } catch {
+    /* the trace is best-effort */
+  }
+}
+
 /**
  * Run the fast path: O(1) rolling state -> 3 isolated parallel auditors (Promise.allSettled)
  * -> non-dilutive aggregation -> Claude Code hook response.
  */
-export async function runFastGate(call: ToolCallEvent, opts?: FastGateOptions): Promise<GateDecision> {
+export async function runFastGate(call: ToolCallEvent, opts?: FastGateRunOptions): Promise<GateDecision> {
   const started = performance.now();
   const engine = opts?.engine ?? getLiveStateEngine();
   const stateStarted = performance.now();
   const snapshot = engine.snapshot(call);
   const stateComputeMs = Math.round((performance.now() - stateStarted) * 1000) / 1000;
-  const auditorOpts = { forceOffline: opts?.forceOffline === true };
+  const observer = opts?.observer;
+  notify(observer, { type: "state", stateSnapshot: snapshot, stateComputeMs });
+  const auditorOpts = (id: FastAuditorId): FastAuditorOptions => ({
+    forceOffline: opts?.forceOffline === true,
+    ...(opts?.signal ? { signal: opts.signal } : {}),
+    ...(observer ? { observer: (event) => notify(observer, { type: "auditor", auditorId: id, event }) } : {}),
+  });
 
-  const settled = await Promise.allSettled(FAST_AUDITOR_IDS.map((id) => AUDITORS[id].run(call, snapshot, auditorOpts)));
-  const verdicts = settled.map((r, i) =>
-    r.status === "fulfilled" ? r.value : rejectedToHeuristic(FAST_AUDITOR_IDS[i], call, snapshot, r.reason),
-  );
+  const settled = await Promise.allSettled(FAST_AUDITOR_IDS.map((id) => AUDITORS[id].run(call, snapshot, auditorOpts(id))));
+  const verdicts = settled.map((r, i) => {
+    if (r.status === "fulfilled") return r.value;
+    const v = rejectedToHeuristic(FAST_AUDITOR_IDS[i], call, snapshot, r.reason);
+    notify(observer, { type: "auditor", auditorId: v.auditorId, event: { kind: "verdict", verdict: v } });
+    return v;
+  });
 
   const { decision, blockers } = aggregate(verdicts);
   const hookResponse = buildHookResponse(decision, blockers);

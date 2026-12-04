@@ -1,8 +1,9 @@
 "use client";
 
 import { Braces, Bug, Eye, LoaderCircle, OctagonX, Play, RotateCcw, Send, ShieldCheck, type LucideIcon } from "lucide-react";
-import type { KeyboardEvent } from "react";
-import { PRESETS } from "@/lib/presets";
+import type { KeyboardEvent, ReactNode } from "react";
+import { PRESETS, getPreset } from "@/lib/presets";
+import { getBatchCall } from "@/lib/batch-calls";
 import type { PresetScenario } from "@/types/dashboard";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -23,6 +24,8 @@ export function ToolCallInjector({
   edited,
   parseError,
   running,
+  autoSend,
+  batchSlot,
   onLoadPreset,
   onRunPreset,
   onPayloadChange,
@@ -34,13 +37,17 @@ export function ToolCallInjector({
   edited: boolean;
   parseError: string | null;
   running: boolean;
+  /** Footer toggle: clicking a preset loads it and sends it straight away. */
+  autoSend: boolean;
+  /** Rendered right under the card header ("Send 10 custom ones"). */
+  batchSlot?: ReactNode;
   onLoadPreset: (presetId: string) => void;
   onRunPreset: (presetId: string) => void;
   onPayloadChange: (text: string) => void;
   onFormat: () => void;
   onSubmit: () => void;
 }) {
-  const selected = PRESETS.find((p) => p.presetId === selectedPresetId);
+  const selected = selectedPresetId ? (getPreset(selectedPresetId) ?? getBatchCall(selectedPresetId)) : undefined;
 
   function onEditorKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -55,8 +62,13 @@ export function ToolCallInjector({
         <CardHeader
           icon={Send}
           title="Inject a tool call"
-          subtitle="Click a preset to load it · ▶ to load and send it straight through the gate"
+          subtitle={
+            autoSend
+              ? "Click a preset: it loads into the payload below and goes straight through the gate (auto-send is on in the footer)"
+              : "Click a preset to load it, then Send · ▶ loads and sends in one click"
+          }
         />
+        {batchSlot}
         <div className="flex flex-col gap-4">
           {GROUPS.map((g) => {
             const items = PRESETS.filter((p) => p.category === g.category);
@@ -97,6 +109,7 @@ export function ToolCallInjector({
                             {exp.short}
                           </span>
                         </button>
+                        {autoSend ? null : (
                         <button
                           type="button"
                           onClick={() => onRunPreset(p.presetId)}
@@ -107,6 +120,7 @@ export function ToolCallInjector({
                         >
                           <Play aria-hidden className="size-5 fill-current" />
                         </button>
+                        )}
                       </li>
                     );
                   })}

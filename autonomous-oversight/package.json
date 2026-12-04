@@ -12,7 +12,8 @@
     "generate": "tsx scripts/generate-workspace.ts",
     "audit": "tsx scripts/run-batch-audit.ts",
     "eval": "tsx scripts/run-eval-baselines.ts",
-    "pipeline": "npm run generate && npm run audit && npm run eval"
+    "pipeline": "npm run generate && npm run audit && npm run eval",
+    "check-llm": "tsx scripts/check-llm.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

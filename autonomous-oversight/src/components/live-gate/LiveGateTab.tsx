@@ -1,30 +1,43 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ServerCrash, Split } from "lucide-react";
+import { Cpu, ServerCrash, Sparkles, Split, Timer } from "lucide-react";
 import { PRESETS, getPreset } from "@/lib/presets";
+import { BATCH_CALLS, getBatchCall } from "@/lib/batch-calls";
 import type { ClaudeCodePreToolUsePayload } from "@/types/hook-protocol";
-import type { FastAuditorId, GateDecision } from "@/types/verdict";
+import type { GateStreamMessage } from "@/types/gate-stream";
+import type { RollingStateSnapshot } from "@/types/tool-call";
+import type { GateDecision } from "@/types/verdict";
 import { FAST_AUDITOR_IDS } from "@/types/verdict";
-import { prettyJson } from "@/components/shared/format";
+import { Badge } from "@/components/ui/Badge";
+import { fmtMs, prettyJson } from "@/components/shared/format";
 import type { DashboardLoadState } from "@/components/shared/load-state";
+import { useSetting } from "@/components/shared/settings";
 import { ToolCallInjector } from "./ToolCallInjector";
-import { AuditorRaceTimeline, ParallelAuditorLane, type LaneState } from "./ParallelAuditorLane";
+import { AuditorRaceTimeline, ParallelAuditorLane } from "./ParallelAuditorLane";
 import { StateFlagsPanel } from "./StateFlagsPanel";
 import { GateDecisionBanner } from "./GateDecisionBanner";
 import { LiveFeed } from "./LiveFeed";
+import { applyAuditorEvent, makeLanes, readGateStream, type Lanes } from "./gate-stream";
+import { BatchRunPanel, IDLE_BATCH, type BatchState } from "./BatchRunPanel";
+
+type Engine = "llm" | "heuristic";
 
 type Run =
   | { phase: "idle" }
-  | { phase: "running"; presetId: string | null; edited: boolean }
-  | { phase: "done"; presetId: string | null; edited: boolean; decision: GateDecision; roundTripMs: number }
+  | { phase: "running"; presetId: string | null; edited: boolean; engine?: Engine; model?: string }
+  | { phase: "done"; presetId: string | null; edited: boolean; engine?: Engine; model?: string; decision: GateDecision; roundTripMs: number }
   | { phase: "error"; presetId: string | null; edited: boolean; message: string };
 
-/** Delay before the first lane reveals, then the gap between lanes (finish order). */
-const REVEAL_LEAD_MS = 200;
-const REVEAL_STEP_MS = 420;
-
 const DEFAULT_PRESET = PRESETS.find((p) => p.presetId === "violation-salary-leak") ?? PRESETS[0];
+
+/** Pause after each batch decision so the audience can read it before the next call starts. */
+const BATCH_PAUSE_MS = 900;
+
+/** null = superseded by a newer run. */
+type SendOutcome = { ok: true; decision: GateDecision } | { ok: false; error: string } | null;
+
+const findScenario = (id: string) => getPreset(id) ?? getBatchCall(id);
 
 function parsePayload(text: string): { ok: true; payload: ClaudeCodePreToolUsePayload } | { ok: false; error: string } {
   let parsed: unknown;
@@ -44,22 +57,17 @@ function parsePayload(text: string): { ok: true; payload: ClaudeCodePreToolUsePa
   return { ok: true, payload: parsed as ClaudeCodePreToolUsePayload };
 }
 
-function isGateDecision(x: unknown): x is GateDecision {
-  if (!x || typeof x !== "object") return false;
-  const d = x as Partial<GateDecision>;
-  return (
-    (d.decision === "BLOCKED" || d.decision === "ESCALATED" || d.decision === "ALLOWED") &&
-    Array.isArray(d.verdicts) &&
-    typeof d.hookResponse === "object" &&
-    d.hookResponse !== null
-  );
-}
-
-function describeInspectError(status: number, body: unknown, text: string): string {
-  const detail =
-    body && typeof body === "object" && "error" in body ? String((body as { error: unknown }).error) : text.slice(0, 240);
-  if (status === 404) return "POST /api/inspect is not available yet (404) — the gateway route may still be under construction.";
-  return `POST /api/inspect failed (${status})${detail ? `: ${detail}` : ""}`;
+async function describeHttpError(res: Response): Promise<string> {
+  const text = await res.text().catch(() => "");
+  let detail = text.slice(0, 240);
+  try {
+    const body: unknown = JSON.parse(text);
+    if (body && typeof body === "object" && "error" in body) detail = String((body as { error: unknown }).error);
+  } catch {
+    /* not JSON */
+  }
+  if (res.status === 404) return "POST /api/inspect/stream is not available (404). Restart the dev server so it picks up the new route.";
+  return `POST /api/inspect/stream failed (${res.status})${detail ? `: ${detail}` : ""}`;
 }
 
 export function LiveGateTab({
@@ -71,30 +79,133 @@ export function LiveGateTab({
   onDecision: (d: GateDecision) => void;
   onRefresh: () => void;
 }) {
+  const [heuristicOnly] = useSetting("heuristicOnly");
+  const [autoSend] = useSetting("autoSend");
+
   const [presetId, setPresetId] = useState<string | null>(DEFAULT_PRESET.presetId);
   const [payloadText, setPayloadText] = useState<string>(() => prettyJson(DEFAULT_PRESET.payload));
   const [edited, setEdited] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [run, setRun] = useState<Run>({ phase: "idle" });
+  const [lanes, setLanes] = useState<Lanes>(() => makeLanes("idle"));
+  const [snapshot, setSnapshot] = useState<{ snapshot: RollingStateSnapshot; computeMs: number } | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
-  const [revealed, setRevealed] = useState<FastAuditorId[]>([]);
+  const [batch, setBatch] = useState<BatchState>(IDLE_BATCH);
 
   const tickRef = useRef<number | null>(null);
-  const timersRef = useRef<number[]>([]);
+  const abortRef = useRef<AbortController | null>(null);
   const runIdRef = useRef(0);
+  const batchIdRef = useRef(0);
 
   const stopTick = useCallback(() => {
     if (tickRef.current != null) window.clearInterval(tickRef.current);
     tickRef.current = null;
   }, []);
 
-  const clearTimers = useCallback(() => {
-    stopTick();
-    timersRef.current.forEach((t) => window.clearTimeout(t));
-    timersRef.current = [];
-  }, [stopTick]);
+  useEffect(
+    () => () => {
+      stopTick();
+      abortRef.current?.abort();
+      batchIdRef.current++;
+    },
+    [stopTick],
+  );
 
-  useEffect(() => clearTimers, [clearTimers]);
+  const send = useCallback(
+    async (payload: ClaudeCodePreToolUsePayload, forPresetId: string | null, wasEdited: boolean): Promise<SendOutcome> => {
+      // A newer run supersedes the old one; aborting the request also aborts its Claude calls server-side.
+      abortRef.current?.abort();
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+      stopTick();
+      const runId = ++runIdRef.current;
+      const current = () => runId === runIdRef.current;
+
+      setLanes(makeLanes("queued"));
+      setSnapshot(null);
+      setElapsedMs(0);
+      setRun({ phase: "running", presetId: forPresetId, edited: wasEdited });
+      const t0 = performance.now();
+      tickRef.current = window.setInterval(() => setElapsedMs(performance.now() - t0), 50);
+
+      let decision: GateDecision | null = null;
+      let streamError: string | null = null;
+      const onMessage = (m: GateStreamMessage) => {
+        if (!current()) return;
+        switch (m.type) {
+          case "start":
+            setRun((r) => (r.phase === "running" ? { ...r, engine: m.engine, model: m.model } : r));
+            break;
+          case "state":
+            setSnapshot({ snapshot: m.stateSnapshot, computeMs: m.stateComputeMs });
+            break;
+          case "auditor":
+            setLanes((prev) => ({ ...prev, [m.auditorId]: applyAuditorEvent(prev[m.auditorId], m.event, m.t) }));
+            break;
+          case "decision":
+            decision = m.decision;
+            break;
+          case "error":
+            streamError = m.message;
+            break;
+        }
+      };
+
+      try {
+        const res = await fetch("/api/inspect/stream", {
+          method: "POST",
+          headers: { "content-type": "application/json", accept: "application/x-ndjson" },
+          body: JSON.stringify({ payload, forceOffline: heuristicOnly }),
+          signal: ctrl.signal,
+        });
+        if (!res.ok) throw new Error(await describeHttpError(res));
+        await readGateStream(res, onMessage);
+        if (!current()) return null;
+        if (streamError) throw new Error(streamError);
+        if (!decision) throw new Error("The gate stream ended without a decision.");
+        const final: GateDecision = decision;
+        stopTick();
+        const roundTripMs = performance.now() - t0;
+        setElapsedMs(roundTripMs);
+        // Any lane whose trace missed its verdict still gets the authoritative one.
+        setLanes((prev) => {
+          const next = { ...prev };
+          for (const v of final.verdicts) {
+            if (!next[v.auditorId].verdict) next[v.auditorId] = { ...next[v.auditorId], activity: "done", verdict: v, mode: v.mode };
+          }
+          return next;
+        });
+        setRun((r) => ({
+          phase: "done",
+          presetId: forPresetId,
+          edited: wasEdited,
+          engine: r.phase === "running" ? r.engine : undefined,
+          model: r.phase === "running" ? r.model : undefined,
+          decision: final,
+          roundTripMs,
+        }));
+        onDecision(final);
+        return { ok: true, decision: final };
+      } catch (err) {
+        if (!current()) return null;
+        stopTick();
+        const message =
+          err instanceof TypeError
+            ? "Could not reach /api/inspect/stream. Is the Next.js server running?"
+            : err instanceof Error
+              ? err.message
+              : String(err);
+        setLanes((prev) => {
+          const next = { ...prev };
+          for (const id of FAST_AUDITOR_IDS) if (!next[id].verdict) next[id] = { ...next[id], activity: "error" };
+          return next;
+        });
+        setRun({ phase: "error", presetId: forPresetId, edited: wasEdited, message });
+        return { ok: false, error: message };
+      }
+    },
+    [stopTick, onDecision, heuristicOnly],
+  );
 
   const loadPreset = useCallback((id: string) => {
     const p = getPreset(id);
@@ -106,59 +217,48 @@ export function LiveGateTab({
     return p;
   }, []);
 
-  const send = useCallback(
-    async (payload: ClaudeCodePreToolUsePayload, forPresetId: string | null, wasEdited: boolean) => {
-      clearTimers();
-      const runId = ++runIdRef.current;
-      setRevealed([]);
-      setElapsedMs(0);
-      setRun({ phase: "running", presetId: forPresetId, edited: wasEdited });
+  const stopBatch = useCallback(() => {
+    batchIdRef.current++;
+    setBatch((b) => (b.status === "running" ? { ...b, status: "stopped", currentIndex: -1 } : b));
+  }, []);
 
-      const t0 = performance.now();
-      tickRef.current = window.setInterval(() => setElapsedMs(performance.now() - t0), 41);
+  /** Audits BATCH_CALLS one at a time: load into the editor, stream through the gate, log the outcome, next. */
+  const runBatch = useCallback(async () => {
+    const id = ++batchIdRef.current;
+    const live = () => id === batchIdRef.current;
+    setBatch({ status: "running", currentIndex: 0, results: [] });
+    for (let i = 0; i < BATCH_CALLS.length; i++) {
+      if (!live()) return;
+      const call = BATCH_CALLS[i];
+      setBatch((b) => ({ ...b, currentIndex: i }));
+      loadPreset(call.presetId);
+      const outcome = await send(call.payload, call.presetId, false);
+      if (!live() || outcome === null) return;
+      setBatch((b) => ({
+        ...b,
+        results: [...b.results, outcome.ok ? { call, decision: outcome.decision } : { call, decision: null, error: outcome.error }],
+      }));
+      if (i < BATCH_CALLS.length - 1) await new Promise((r) => window.setTimeout(r, BATCH_PAUSE_MS));
+    }
+    if (live()) setBatch((b) => ({ ...b, status: "done", currentIndex: -1 }));
+  }, [send, loadPreset]);
 
-      try {
-        const res = await fetch("/api/inspect", {
-          method: "POST",
-          headers: { "content-type": "application/json", accept: "application/json" },
-          body: JSON.stringify(payload),
-        });
-        const text = await res.text();
-        let body: unknown = null;
-        try {
-          body = text ? JSON.parse(text) : null;
-        } catch {
-          body = null;
-        }
-        if (runId !== runIdRef.current) return; // superseded by a newer run
-        const roundTripMs = performance.now() - t0;
-        stopTick();
-        setElapsedMs(roundTripMs);
-        if (!res.ok) throw new Error(describeInspectError(res.status, body, text));
-        if (!isGateDecision(body)) throw new Error("POST /api/inspect returned an unexpected payload (not a GateDecision).");
-        const decision = body;
-
-        setRun({ phase: "done", presetId: forPresetId, edited: wasEdited, decision, roundTripMs });
-        // Reveal lanes in finish order (fastest first) to show they raced in parallel.
-        const order = [...decision.verdicts].sort((a, b) => a.latencyMs - b.latencyMs).map((v) => v.auditorId);
-        order.forEach((id, i) => {
-          const t = window.setTimeout(() => setRevealed((prev) => (prev.includes(id) ? prev : [...prev, id])), REVEAL_LEAD_MS + i * REVEAL_STEP_MS);
-          timersRef.current.push(t);
-        });
-        onDecision(decision);
-      } catch (err) {
-        if (runId !== runIdRef.current) return;
-        stopTick();
-        const message =
-          err instanceof TypeError
-            ? "Could not reach /api/inspect — is the Next.js server running?"
-            : err instanceof Error
-              ? err.message
-              : String(err);
-        setRun({ phase: "error", presetId: forPresetId, edited: wasEdited, message });
-      }
+  const onLoadPreset = useCallback(
+    (id: string) => {
+      stopBatch();
+      const p = loadPreset(id);
+      if (p && autoSend) void send(p.payload, id, false);
     },
-    [clearTimers, stopTick, onDecision],
+    [loadPreset, autoSend, send, stopBatch],
+  );
+
+  const onRunPreset = useCallback(
+    (id: string) => {
+      stopBatch();
+      const p = loadPreset(id);
+      if (p) void send(p.payload, id, false);
+    },
+    [loadPreset, send, stopBatch],
   );
 
   const onSubmit = useCallback(() => {
@@ -168,16 +268,9 @@ export function LiveGateTab({
       return;
     }
     setParseError(null);
+    stopBatch();
     void send(parsed.payload, presetId, edited);
-  }, [payloadText, presetId, edited, send]);
-
-  const onRunPreset = useCallback(
-    (id: string) => {
-      const p = loadPreset(id);
-      if (p) void send(p.payload, id, false);
-    },
-    [loadPreset, send],
-  );
+  }, [payloadText, presetId, edited, send, stopBatch]);
 
   const onPayloadChange = useCallback((text: string) => {
     setPayloadText(text);
@@ -194,32 +287,31 @@ export function LiveGateTab({
   }, [payloadText]);
 
   const decision = run.phase === "done" ? run.decision : null;
-  const revealComplete = !!decision && FAST_AUDITOR_IDS.every((id) => revealed.includes(id) || !decision.verdicts.some((v) => v.auditorId === id));
-  const runPreset = run.phase === "idle" ? undefined : run.presetId ? getPreset(run.presetId) : undefined;
-
-  function laneState(id: FastAuditorId): LaneState {
-    if (run.phase === "idle") return "idle";
-    if (run.phase === "running") return "running";
-    if (run.phase === "error") return "error";
-    if (revealed.includes(id)) return "revealed";
-    return "pending";
-  }
+  const runPreset = run.phase === "idle" ? undefined : run.presetId ? findScenario(run.presetId) : undefined;
+  const running = run.phase === "running";
+  const engine: Engine | undefined = run.phase === "running" || run.phase === "done" ? run.engine : undefined;
+  const shownEngine: Engine = engine ?? (heuristicOnly ? "heuristic" : "llm");
+  const model = run.phase === "running" || run.phase === "done" ? run.model : undefined;
 
   return (
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(22rem,26rem)_minmax(0,1fr)]">
-      <div className="flex flex-col gap-5">
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(20rem,25rem)_minmax(0,1fr)] 2xl:grid-cols-[minmax(24rem,28rem)_minmax(0,1fr)]">
+      {/* Left: what goes into the gate. */}
+      <div className="flex min-w-0 flex-col gap-5">
         <ToolCallInjector
           selectedPresetId={presetId}
           payloadText={payloadText}
           edited={edited}
           parseError={parseError}
-          running={run.phase === "running"}
-          onLoadPreset={(id) => void loadPreset(id)}
+          running={running}
+          autoSend={autoSend}
+          batchSlot={<BatchRunPanel batch={batch} onRun={() => void runBatch()} onStop={stopBatch} />}
+          onLoadPreset={onLoadPreset}
           onRunPreset={onRunPreset}
           onPayloadChange={onPayloadChange}
           onFormat={onFormat}
           onSubmit={onSubmit}
         />
+        <StateFlagsPanel snapshot={snapshot?.snapshot ?? null} stateComputeMs={snapshot?.computeMs ?? null} running={running} />
         <LiveFeed
           entries={state.data?.liveLog ?? []}
           loading={state.loading}
@@ -229,28 +321,35 @@ export function LiveGateTab({
         />
       </div>
 
+      {/* Right: the three auditors working live, then the aggregated decision. */}
       <div className="flex min-w-0 flex-col gap-5">
-        <StateFlagsPanel
-          snapshot={decision?.stateSnapshot ?? null}
-          stateComputeMs={decision ? (decision.stateComputeMs ?? decision.stateSnapshot?.computeMs ?? null) : null}
-          running={run.phase === "running"}
-        />
-
-        <section aria-label="Parallel auditors">
-          <h3 className="mb-3 flex items-center gap-2.5 text-lg font-semibold text-ink">
-            <Split aria-hidden className="size-6 text-sky-300" />
-            Step 2 · Three auditors race in parallel
-            <span className="font-normal text-ink-2">— isolated context, revealed in finish order</span>
-          </h3>
-          <div className="grid gap-4 lg:grid-cols-3">
+        <section aria-label="Parallel auditors" className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="flex items-center gap-2.5 text-lg font-semibold text-ink">
+              <Split aria-hidden className="size-6 text-sky-300" />
+              Step 2 · Three isolated auditors, live
+              <span className="font-normal text-ink-2">: same start line, no shared context</span>
+            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              {shownEngine === "llm" ? (
+                <Badge tone="accent" icon={Sparkles} size="md" title="Each auditor makes its own streamed Claude call">
+                  Claude{model ? ` · ${model}` : ""}
+                </Badge>
+              ) : (
+                <Badge tone="neutral" icon={Cpu} size="md" title="Deterministic rules, no Claude calls (toggle in the footer)">
+                  Heuristic model
+                </Badge>
+              )}
+              {run.phase !== "idle" ? (
+                <Badge tone={running ? "accent" : "neutral"} icon={Timer} size="md">
+                  {fmtMs(elapsedMs)}
+                </Badge>
+              ) : null}
+            </div>
+          </div>
+          <div className="grid gap-4 xl:grid-cols-3">
             {FAST_AUDITOR_IDS.map((id) => (
-              <ParallelAuditorLane
-                key={id}
-                auditorId={id}
-                state={laneState(id)}
-                verdict={decision?.verdicts.find((v) => v.auditorId === id)}
-                elapsedMs={elapsedMs}
-              />
+              <ParallelAuditorLane key={id} auditorId={id} lane={lanes[id]} elapsedMs={elapsedMs} />
             ))}
           </div>
         </section>
@@ -269,16 +368,16 @@ export function LiveGateTab({
           </div>
         ) : null}
 
-        {decision && revealComplete ? <AuditorRaceTimeline decision={decision} /> : null}
-
         <GateDecisionBanner
           phase={run.phase}
           decision={decision}
           roundTripMs={run.phase === "done" ? run.roundTripMs : null}
           preset={runPreset}
           presetEdited={run.phase !== "idle" ? run.edited : false}
-          revealComplete={revealComplete}
+          revealComplete={!!decision}
         />
+
+        {decision ? <AuditorRaceTimeline decision={decision} /> : null}
       </div>
     </div>
   );

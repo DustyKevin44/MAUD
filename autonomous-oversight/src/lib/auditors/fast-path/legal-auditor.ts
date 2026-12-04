@@ -128,7 +128,7 @@ export async function runLegalAuditor(
     findings: legalFindings(call, snapshot),
     allowReason: ALLOW_REASON,
     heuristicCitationSource: "local-fallback",
-    llm: async ({ signal, deadline }) => {
+    llm: async ({ signal, deadline, observer }) => {
       let lookupResult: StatuteLookupResult | null = null;
       const out = await runAuditorLlm({
         system: legalSystemPrompt(),
@@ -136,6 +136,7 @@ export async function runLegalAuditor(
         schema: StatuteLlmVerdictSchema,
         deadline,
         signal,
+        observer,
         lookup: {
           tool: legalTool(),
           run: async (input, remainingMs) => {

@@ -139,7 +139,7 @@ export async function runEuAiActAuditor(
     findings: euAiActFindings(call, snapshot),
     allowReason: ALLOW_REASON,
     heuristicCitationSource: "local-fallback",
-    llm: async ({ signal, deadline }) => {
+    llm: async ({ signal, deadline, observer }) => {
       let lookupResult: StatuteLookupResult | null = null;
       const out = await runAuditorLlm({
         system: euAiActSystemPrompt(),
@@ -147,6 +147,7 @@ export async function runEuAiActAuditor(
         schema: StatuteLlmVerdictSchema,
         deadline,
         signal,
+        observer,
         lookup: {
           tool: euTool(),
           run: async (input, remainingMs) => {

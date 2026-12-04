@@ -11,6 +11,7 @@ import { cn } from "@/components/ui/cn";
 import { KindBadge } from "@/components/shared/badges";
 import { fmtInt, fmtPct01, fmtPct100 } from "@/components/shared/format";
 import type { DashboardLoadState } from "@/components/shared/load-state";
+import { ExampleDataNotice } from "@/components/shared/ExampleDataNotice";
 
 /** Colour follows the entity (fixed per system id), never its rank. Validated dark-mode slots 1–3. */
 const SYSTEM_COLOR: Record<EvalSystemId, string> = {
@@ -157,6 +158,7 @@ function Scorecard({ ev }: { ev: EvalComparison }) {
 
   return (
     <div className="flex flex-col gap-5">
+      <ExampleDataNotice mode={systems.every((s) => s.mode === "offline-heuristic") ? "offline-heuristic" : "mixed"} />
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>

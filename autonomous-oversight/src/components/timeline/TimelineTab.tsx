@@ -12,6 +12,7 @@ import { ReadingFunnel } from "./ReadingFunnel";
 import { DailyDigestStrip } from "./DailyDigestStrip";
 import { AlertInbox } from "./AlertInbox";
 import { RawEventHydration, type HydrationRequest } from "./RawEventHydration";
+import { ExampleDataNotice } from "@/components/shared/ExampleDataNotice";
 
 export function TimelineTab({ state, onRetry }: { state: DashboardLoadState; onRetry: () => void }) {
   const { data } = state;
@@ -45,6 +46,7 @@ export function TimelineTab({ state, onRetry }: { state: DashboardLoadState; onR
 
   return (
     <div className="flex flex-col gap-5">
+      {audited ? <ExampleDataNotice mode={data.audit.mode} /> : null}
       {!audited ? (
         <div role="status" className="flex items-start gap-4 rounded-2xl border-2 border-amber-400/60 bg-amber-400/10 px-5 py-4">
           <Hourglass aria-hidden className="mt-0.5 size-7 shrink-0 text-amber-300" />

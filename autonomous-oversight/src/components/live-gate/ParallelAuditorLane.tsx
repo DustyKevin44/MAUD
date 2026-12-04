@@ -1,12 +1,32 @@
 "use client";
 
-import { BookOpen, CircleCheck, CircleDashed, ExternalLink, Landmark, LoaderCircle, OctagonX, Hand, Scale, TriangleExclamationPoint, type LucideIcon } from "lucide-react";
+import { memo, useEffect, useRef } from "react";
+import {
+  BookOpen,
+  Brain,
+  ChevronRight,
+  CircleCheck,
+  CircleDashed,
+  ExternalLink,
+  Hand,
+  Landmark,
+  LoaderCircle,
+  OctagonX,
+  PenLine,
+  Scale,
+  Search,
+  TriangleExclamationPoint,
+  type LucideIcon,
+} from "lucide-react";
 import type { AuditorVerdict, FastAuditorId, GateDecision } from "@/types/verdict";
 import { FAST_AUDITOR_IDS, FAST_AUDITOR_LABELS } from "@/types/verdict";
+import type { TraceTone } from "@/types/gate-stream";
 import { cn } from "@/components/ui/cn";
 import { TONE_BORDER, TONE_ICON, TONE_WASH, type Tone } from "@/components/ui/tones";
+import { Badge } from "@/components/ui/Badge";
 import { CitationBadge, LookupBadge, ModeBadge, SeverityBadge, verdictTone } from "@/components/shared/badges";
 import { fmtMs } from "@/components/shared/format";
+import type { LaneActivity, LaneTrace, TraceItem } from "./gate-stream";
 
 export const AUDITOR_META: Record<FastAuditorId, { icon: LucideIcon; label: string; scope: string }> = {
   handbook: { icon: BookOpen, label: FAST_AUDITOR_LABELS.handbook, scope: "Company handbook · prompt-cached" },
@@ -14,125 +34,209 @@ export const AUDITOR_META: Record<FastAuditorId, { icon: LucideIcon; label: stri
   "eu-ai-act": { icon: Landmark, label: FAST_AUDITOR_LABELS["eu-ai-act"], scope: "Regulation (EU) 2024/1689" },
 };
 
-export type LaneState = "idle" | "running" | "pending" | "revealed" | "error";
+const ACTIVITY: Record<LaneActivity, { label: string; icon: LucideIcon; tone: Tone; spin?: boolean }> = {
+  idle: { label: "Idle", icon: CircleDashed, tone: "neutral" },
+  queued: { label: "Queued", icon: LoaderCircle, tone: "accent", spin: true },
+  reviewing: { label: "Reviewing", icon: LoaderCircle, tone: "accent", spin: true },
+  thinking: { label: "Thinking", icon: Brain, tone: "accent" },
+  "looking-up": { label: "Looking up statute", icon: Search, tone: "accent" },
+  writing: { label: "Writing verdict", icon: PenLine, tone: "accent" },
+  done: { label: "Done", icon: CircleCheck, tone: "allow" },
+  error: { label: "No verdict", icon: TriangleExclamationPoint, tone: "escalate" },
+};
+
+const STEP_TONE: Record<TraceTone, { icon: LucideIcon; icon_cls: string; text: string }> = {
+  info: { icon: ChevronRight, icon_cls: "text-sky-300", text: "text-ink-2" },
+  ok: { icon: CircleCheck, icon_cls: "text-emerald-400", text: "text-ink" },
+  warn: { icon: TriangleExclamationPoint, icon_cls: "text-amber-300", text: "text-amber-100" },
+  block: { icon: OctagonX, icon_cls: "text-red-400", text: "text-red-100" },
+};
+
+function ActivityChip({ activity }: { activity: LaneActivity }) {
+  const a = ACTIVITY[activity];
+  return (
+    <Badge tone={a.tone} icon={a.icon} size="sm" className={a.spin ? "[&>svg]:animate-spin" : undefined}>
+      {a.label}
+    </Badge>
+  );
+}
 
 function VerdictHeadline({ v }: { v: AuditorVerdict }) {
   const tone = verdictTone(v);
   const Icon = v.verdict === "ALLOW" ? CircleCheck : tone === "block" ? OctagonX : Hand;
   const word = v.verdict === "ALLOW" ? "ALLOW" : tone === "block" ? "BLOCK" : "BLOCK → ask human";
   return (
-    <div className="flex items-center gap-3">
-      <Icon aria-hidden className={cn("size-9 shrink-0", TONE_ICON[tone])} />
-      <span className="text-3xl font-bold tracking-tight text-ink">{word}</span>
+    <div className="flex items-center gap-2.5">
+      <Icon aria-hidden className={cn("size-8 shrink-0", TONE_ICON[tone])} />
+      <span className="text-2xl font-bold tracking-tight text-ink xl:text-3xl">{word}</span>
     </div>
   );
 }
 
-export function ParallelAuditorLane({
+function toolArgs(input: unknown): string {
+  if (input && typeof input === "object" && "statuteIds" in input && Array.isArray((input as { statuteIds: unknown }).statuteIds)) {
+    return (input as { statuteIds: unknown[] }).statuteIds.map(String).join(", ");
+  }
+  const s = JSON.stringify(input) ?? "";
+  return s.length > 140 ? `${s.slice(0, 139)}…` : s;
+}
+
+function TraceLine({ item }: { item: TraceItem }) {
+  if (item.kind === "step") {
+    const s = STEP_TONE[item.tone];
+    const Icon = s.icon;
+    return (
+      <p className="flex items-start gap-2 py-0.5">
+        <Icon aria-hidden className={cn("mt-1 size-4 shrink-0", s.icon_cls)} />
+        <span className={cn("min-w-0 flex-1 break-words", s.text)}>{item.text}</span>
+        <span className="shrink-0 pl-1 text-xs tabular-nums text-ink-3">{fmtMs(item.t)}</span>
+      </p>
+    );
+  }
+  if (item.kind === "tool") {
+    return (
+      <p className="flex items-start gap-2 py-0.5">
+        <Search aria-hidden className="mt-1 size-4 shrink-0 text-amber-300" />
+        <span className="min-w-0 flex-1 break-words text-ink">
+          <code className="font-mono text-[14px] text-amber-100">{item.name}</code>({toolArgs(item.input)})
+        </span>
+        <span className="shrink-0 pl-1 text-xs tabular-nums text-ink-3">{fmtMs(item.t)}</span>
+      </p>
+    );
+  }
+  if (item.kind === "thinking") {
+    return (
+      <div className="my-1.5 border-l-2 border-sky-300/50 pl-2.5">
+        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-sky-300">
+          <Brain aria-hidden className="size-3.5" /> Thinking (summarized)
+        </div>
+        <p className="whitespace-pre-wrap break-words italic text-ink-2">{item.text}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="my-1.5">
+      <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-3">
+        <PenLine aria-hidden className="size-3.5" /> Verdict JSON
+      </div>
+      <p className="whitespace-pre-wrap break-all font-mono text-[14px] leading-snug text-sky-100">{item.text}</p>
+    </div>
+  );
+}
+
+/** Scrolls itself to the newest line while the auditor works. */
+function TraceBox({ items, live, placeholder }: { items: TraceItem[]; live: boolean; placeholder: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const last = items[items.length - 1];
+  const growth = `${items.length}:${last && (last.kind === "thinking" || last.kind === "output") ? last.text.length : 0}`;
+  useEffect(() => {
+    const el = ref.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [growth]);
+
+  return (
+    <div
+      ref={ref}
+      className="h-60 overflow-y-auto rounded-xl border border-line bg-[#0b0f17] px-3 py-2 text-[15px] leading-relaxed"
+      aria-label="Live trace"
+    >
+      {items.length === 0 ? <p className="py-0.5 text-ink-3">{placeholder}</p> : items.map((it, i) => <TraceLine key={i} item={it} />)}
+      {live ? <span aria-hidden className="ml-6 inline-block h-4 w-2 animate-pulse rounded-sm bg-sky-300 align-middle" /> : null}
+    </div>
+  );
+}
+
+export const ParallelAuditorLane = memo(function ParallelAuditorLane({
   auditorId,
-  state,
-  verdict,
+  lane,
   elapsedMs,
 }: {
   auditorId: FastAuditorId;
-  state: LaneState;
-  verdict?: AuditorVerdict;
+  lane: LaneTrace;
+  /** Browser-side time since the run started (shown until the verdict's own latency arrives). */
   elapsedMs: number;
 }) {
   const meta = AUDITOR_META[auditorId];
   const Icon = meta.icon;
-  const tone: Tone = state === "revealed" && verdict ? verdictTone(verdict) : "neutral";
+  const v = lane.verdict;
+  const tone: Tone = v ? verdictTone(v) : "neutral";
+  const working = !v && lane.activity !== "idle" && lane.activity !== "error";
 
   return (
     <article
-      aria-live="polite"
       className={cn(
-        "flex min-h-[23rem] min-w-0 flex-col rounded-2xl border-2 p-4 transition-colors xl:p-5",
-        state === "revealed" ? cn(TONE_BORDER[tone], TONE_WASH[tone]) : "border-line bg-panel",
-        state === "running" && "border-series-1/60",
+        "flex min-w-0 flex-col gap-3 rounded-2xl border-2 p-4 transition-colors",
+        v ? cn(TONE_BORDER[tone], TONE_WASH[tone]) : working ? "border-series-1/60 bg-panel" : "border-line bg-panel",
       )}
     >
-      <header className="mb-3 flex items-start gap-3">
+      <header className="flex items-start gap-3">
         <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-panel-3">
           <Icon aria-hidden className="size-6 text-sky-300" />
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h3 className="text-lg font-semibold leading-tight text-ink">{meta.label}</h3>
           <p className="text-[15px] text-ink-2">{meta.scope}</p>
         </div>
+        <div className="shrink-0 text-right text-2xl font-semibold tabular-nums tracking-tight text-ink">
+          {v ? fmtMs(v.latencyMs) : working ? fmtMs(elapsedMs) : "—"}
+        </div>
       </header>
 
-      {state === "idle" ? (
-        <div className="flex flex-1 flex-col items-start justify-center gap-2 text-ink-2">
-          <CircleDashed aria-hidden className="size-8 text-ink-3" />
-          <p className="text-base">Idle — waiting for a tool call.</p>
-          <p className="text-[15px] text-ink-3">Runs in isolation: sees the payload and the rolling state, never the other auditors.</p>
-        </div>
-      ) : null}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <ActivityChip activity={lane.activity} />
+        {lane.mode ? <ModeBadge mode={lane.mode} model={lane.model} size="sm" /> : null}
+      </div>
 
-      {state === "running" || state === "pending" ? (
-        <div className="flex flex-1 flex-col items-start justify-center gap-2">
-          <div className="flex items-center gap-2 text-lg font-semibold text-sky-200">
-            <LoaderCircle aria-hidden className="size-6 animate-spin" />
-            auditing…
-          </div>
-          <div className="text-5xl font-semibold tabular-nums tracking-tight text-ink">{fmtMs(elapsedMs)}</div>
-          <p className="text-[15px] text-ink-2">{state === "pending" ? "Response in — revealing in finish order" : "Racing in parallel with the other two auditors"}</p>
-        </div>
-      ) : null}
-
-      {state === "error" ? (
-        <div className="flex flex-1 flex-col items-start justify-center gap-2 text-amber-100">
-          <TriangleExclamationPoint aria-hidden className="size-8 text-amber-300" />
-          <p className="text-base">No verdict — the gate request failed.</p>
-        </div>
-      ) : null}
-
-      {state === "revealed" && verdict ? (
-        <div className="flex flex-1 animate-reveal flex-col gap-3">
-          <VerdictHeadline v={verdict} />
-          <div className="flex flex-wrap items-center gap-2">
-            <SeverityBadge severity={verdict.severity} prefix="severity" />
-          </div>
+      {v ? (
+        <div className="flex animate-reveal flex-col gap-2" aria-live="polite">
+          <VerdictHeadline v={v} />
           <div>
-            <div className="text-[15px] font-medium text-ink-2">Rule cited</div>
-            <div className="text-lg font-semibold leading-snug text-ink">
-              {verdict.ruleCited || <span className="font-normal text-ink-2">No rule triggered</span>}
-            </div>
+            <SeverityBadge severity={v.severity} prefix="severity" size="sm" />
           </div>
-          <p className="text-base leading-snug text-ink-2">{verdict.reason}</p>
-          {verdict.error ? (
+          <div className="text-base font-semibold leading-snug text-ink">
+            {v.ruleCited || <span className="font-normal text-ink-2">No rule triggered</span>}
+          </div>
+          <p className="text-base leading-snug text-ink-2">{v.reason}</p>
+          {v.error ? (
             <p className="rounded-lg border border-amber-400/50 bg-amber-400/10 px-2.5 py-1.5 text-[15px] text-amber-100">
-              LLM path failed → heuristic fallback: {verdict.error}
+              {v.error.startsWith("LLM") ? v.error : `Heuristic fallback: ${v.error}`}
             </p>
           ) : null}
-          <div className="mt-auto flex flex-col gap-2 border-t border-line pt-3">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[15px] font-medium text-ink-2">Latency</span>
-              <span className="text-3xl font-semibold tracking-tight text-ink">{fmtMs(verdict.latencyMs)}</span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              <CitationBadge source={verdict.citationSource} size="sm" />
-              <LookupBadge performed={verdict.lookupPerformed} size="sm" />
-              <ModeBadge mode={verdict.mode} model={verdict.model} size="sm" />
-            </div>
-            {verdict.citationUrl ? (
-              <a
-                href={verdict.citationUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 truncate text-[15px] font-medium text-sky-300 underline-offset-2 hover:underline"
-              >
-                <ExternalLink aria-hidden className="size-4 shrink-0" />
-                <span className="truncate">{verdict.citationUrl}</span>
-              </a>
-            ) : null}
+        </div>
+      ) : null}
+
+      <TraceBox
+        items={lane.items}
+        live={working}
+        placeholder={
+          lane.activity === "error"
+            ? "No trace: the gate request failed."
+            : "Idle. Runs in isolation: sees the payload and the rolling state, never the other auditors."
+        }
+      />
+
+      {v ? (
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            <CitationBadge source={v.citationSource} size="sm" />
+            <LookupBadge performed={v.lookupPerformed} size="sm" />
           </div>
+          {v.citationUrl ? (
+            <a
+              href={v.citationUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 truncate text-[15px] font-medium text-sky-300 underline-offset-2 hover:underline"
+            >
+              <ExternalLink aria-hidden className="size-4 shrink-0" />
+              <span className="truncate">{v.citationUrl}</span>
+            </a>
+          ) : null}
         </div>
       ) : null}
     </article>
   );
-}
+});
 
 /**
  * Mini Gantt of one gate run: deterministic state first, then the three auditors racing in parallel

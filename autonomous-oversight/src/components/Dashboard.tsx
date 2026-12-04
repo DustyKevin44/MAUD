@@ -6,6 +6,7 @@ import type { DashboardData } from "@/types/dashboard";
 import type { GateDecision } from "@/types/verdict";
 import { Tabs, TabPanel, type TabItem } from "@/components/ui/Tabs";
 import { DashboardHeader } from "@/components/DashboardHeader";
+import { DashboardFooter } from "@/components/DashboardFooter";
 import { LiveGateTab } from "@/components/live-gate/LiveGateTab";
 import { TimelineTab } from "@/components/timeline/TimelineTab";
 import { BenchmarkScorecard } from "@/components/eval/BenchmarkScorecard";
@@ -175,6 +176,7 @@ export function Dashboard({ initialHandbook }: { initialHandbook: string }) {
           <ConnectAgentWizard initialHandbook={initialHandbook} companyName={state.data?.workspace.meta.companyName} />
         </TabPanel>
       </main>
+      <DashboardFooter />
     </div>
   );
 }

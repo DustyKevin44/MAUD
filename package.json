@@ -1,0 +1,19 @@
+{
+  "name": "maud",
+  "private": true,
+  "description": "Repo root. The app lives in autonomous-oversight/; these scripts forward to it so they work from here too.",
+  "scripts": {
+    "setup": "npm --prefix autonomous-oversight install",
+    "dev": "npm --prefix autonomous-oversight run dev --",
+    "build": "npm --prefix autonomous-oversight run build --",
+    "start": "npm --prefix autonomous-oversight run start --",
+    "lint": "npm --prefix autonomous-oversight run lint --",
+    "typecheck": "npm --prefix autonomous-oversight run typecheck --",
+    "pipeline": "npm --prefix autonomous-oversight run pipeline",
+    "generate": "npm --prefix autonomous-oversight run generate --",
+    "audit": "npm --prefix autonomous-oversight run audit --",
+    "eval": "npm --prefix autonomous-oversight run eval --",
+    "mock": "npm --prefix autonomous-oversight run mock --",
+    "check-llm": "npm --prefix autonomous-oversight run check-llm"
+  }
+}

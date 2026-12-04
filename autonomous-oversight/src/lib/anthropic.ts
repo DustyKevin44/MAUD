@@ -32,9 +32,36 @@ export const EXTERNAL_LOOKUP_TIMEOUT_MS = Number(process.env.EXTERNAL_LOOKUP_TIM
 
 let client: Anthropic | null = null;
 
+/**
+ * Catches the most common .env.local mistakes, which otherwise surface as an opaque
+ * "401 Invalid bearer token". Returns null when nothing looks wrong.
+ */
+export function credentialHint(): string | null {
+  const key = process.env.ANTHROPIC_API_KEY?.trim();
+  if (!key) return null;
+  if (key.startsWith("wrkspc_")) {
+    return "ANTHROPIC_API_KEY holds a workspace ID (wrkspc_…), not an API key. Create a key in the Claude Console (Settings → API Keys; it starts with sk-ant-api) and paste that instead, then restart the server.";
+  }
+  if (/\.\.\.|…|\*{3,}/.test(key)) {
+    return "ANTHROPIC_API_KEY is a shortened preview of a key (it contains \"...\"), not the full secret. Lists only show previews; the full key is shown once, at creation — create a new key in the Claude Console (Settings → API Keys), copy it from the creation dialog, paste it, then restart the server.";
+  }
+  if (key.startsWith("apikey_")) {
+    return "ANTHROPIC_API_KEY holds an API key ID (apikey_…), not the secret key. The secret (sk-ant-api…) is shown only once, when the key is created — if you didn't copy it, create a new key in the Claude Console (Settings → API Keys), paste that, then restart the server.";
+  }
+  if (/^["']|["']$/.test(key)) {
+    return "ANTHROPIC_API_KEY is wrapped in quotes — remove them, then restart the server.";
+  }
+  if (!key.startsWith("sk-ant-")) {
+    return "ANTHROPIC_API_KEY does not look like an Anthropic API key (it should start with sk-ant-api). Check you pasted the key itself, then restart the server.";
+  }
+  return null;
+}
+
 /** Singleton client. Resolves ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN / `ant auth login` profile. */
 export function getAnthropic(): Anthropic {
   if (!client) {
+    const hint = credentialHint();
+    if (hint) console.warn(`[anthropic] ${hint}`);
     client = new Anthropic({ maxRetries: 2 });
   }
   return client;

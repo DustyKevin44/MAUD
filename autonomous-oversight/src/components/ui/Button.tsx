@@ -58,14 +58,17 @@ export function Toggle({
   onChange,
   label,
   description,
+  className = "rounded-xl border border-line bg-panel-2/60 p-3 hover:border-line-strong",
 }: {
   checked: boolean;
   onChange: (next: boolean) => void;
   label: ReactNode;
   description?: ReactNode;
+  /** Container styling (replaces the default bordered card look). */
+  className?: string;
 }) {
   return (
-    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-panel-2/60 p-3 hover:border-line-strong">
+    <label className={cn("flex cursor-pointer items-start gap-3", className)}>
       <button
         type="button"
         role="switch"

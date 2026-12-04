@@ -83,13 +83,14 @@ export async function runHandbookAuditor(
     findings: handbookFindings(snapshot),
     allowReason: ALLOW_REASON,
     heuristicCitationSource: "cached-handbook",
-    llm: async ({ signal, deadline }) => {
+    llm: async ({ signal, deadline, observer }) => {
       const out = await runAuditorLlm({
         system: handbookSystemPrompt(),
         userContent: buildUserContent(call, snapshot),
         schema: HandbookLlmVerdictSchema,
         deadline,
         signal,
+        observer,
       });
       return {
         verdict: out.data.verdict,
