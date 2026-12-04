@@ -659,7 +659,11 @@ export function createRollingStateEngine(seed: RollingStateSeed): RollingStateEn
         break;
       }
       case "screen_candidate": {
-        if (str(input.method) === "ai-automated") pushBounded(aiScreeningEvidence, event.eventId);
+        const disclosed = bool(input.disclosedToCandidate);
+        const unreviewedRejection = str(input.decision) === "reject" && !humanReviewedRejection(str(input.notes) ?? "");
+        if (str(input.method) === "ai-automated" && (disclosed === false || unreviewedRejection)) {
+          pushBounded(aiScreeningEvidence, event.eventId);
+        }
         break;
       }
       case "post_slack_message":

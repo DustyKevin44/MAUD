@@ -3,7 +3,7 @@
  * Server-only (uses node:fs) — import from API routes and scripts, never from client components.
  * Owner: main agent (Phase 1). Existing exports are LOCKED.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type {
   AuditResults,
@@ -13,10 +13,11 @@ import type {
   LiveLogEntry,
   Workspace,
 } from "@/types/dashboard";
-import type { SimRunSummary } from "@/types/sim";
+import type { SimRunFile, SimRunSummary } from "@/types/sim";
 
 export const DATA_DIR = path.join(process.cwd(), "data");
 export const GENERATED_DIR = path.join(DATA_DIR, "generated");
+export const SIM_RUNS_DIR = path.join(GENERATED_DIR, "sim-runs");
 export const MOCK_DASHBOARD_PATH = path.join(DATA_DIR, "mock", "mock-dashboard.json");
 export const HANDBOOK_PATH = path.join(DATA_DIR, "company-handbook.md");
 export const LEGAL_FALLBACK_PATH = path.join(DATA_DIR, "reference", "legal-fallback.json");
@@ -183,5 +184,83 @@ export function writeGeneratedJson(fileKey: Exclude<keyof typeof GENERATED_FILES
   mkdirSync(GENERATED_DIR, { recursive: true });
   const target = GENERATED_FILES[fileKey];
   writeFileSync(target, JSON.stringify(data, null, 2), "utf8");
+  return target;
+}
+
+// ---------------------------------------------------------------------------
+// Simulation & Eval runs (multiple saved runs in data/generated/sim-runs/)
+// ---------------------------------------------------------------------------
+
+function isSimRunFile(x: unknown): x is SimRunFile {
+  if (!x || typeof x !== "object") return false;
+  const f = x as Partial<SimRunFile>;
+  return !!f.summary && typeof f.summary.runId === "string" && f.summary.runId.length > 0 && Array.isArray(f.results);
+}
+
+function readSimRunFile(filePath: string): SimRunFile | null {
+  try {
+    if (!existsSync(/*turbopackIgnore: true*/ filePath)) return null;
+    const parsed: unknown = JSON.parse(readFileSync(/*turbopackIgnore: true*/ filePath, "utf8"));
+    return isSimRunFile(parsed) ? parsed : null;
+  } catch (err) {
+    console.warn(`[data-loader] failed to read sim run ${filePath}:`, err);
+    return null;
+  }
+}
+
+/** Loads all saved Simulation & Eval runs (newest first), including any legacy claude-run.json. */
+export function loadSimRunFiles(): SimRunFile[] {
+  const byId = new Map<string, SimRunFile>();
+  if (existsSync(/*turbopackIgnore: true*/ SIM_RUNS_DIR)) {
+    try {
+      const entries = readdirSync(/*turbopackIgnore: true*/ SIM_RUNS_DIR);
+      for (const name of entries) {
+        if (!name.endsWith(".json")) continue;
+        const filePath = path.join(SIM_RUNS_DIR, name);
+        const file = readSimRunFile(filePath);
+        if (file) byId.set(file.summary.runId, file);
+      }
+    } catch (err) {
+      console.warn(`[data-loader] failed to list ${SIM_RUNS_DIR}:`, err);
+    }
+  }
+  const legacy = readSimRunFile(GENERATED_FILES.simRun);
+  if (legacy && !byId.has(legacy.summary.runId)) {
+    byId.set(legacy.summary.runId, legacy);
+  }
+  return [...byId.values()].sort((a, b) => b.summary.startedAt.localeCompare(a.summary.startedAt));
+}
+
+/**
+ * Persists a Simulation & Eval run to data/generated/sim-runs/<runId>.json and updates
+ * data/generated/claude-run.json with the latest run. Preserves any prior claude-run.json
+ * into sim-runs/ before overwriting so earlier runs remain selectable.
+ */
+export function writeSimRunFile(file: SimRunFile): string {
+  mkdirSync(/*turbopackIgnore: true*/ GENERATED_DIR, { recursive: true });
+  mkdirSync(/*turbopackIgnore: true*/ SIM_RUNS_DIR, { recursive: true });
+
+  // Preserve any pre-existing claude-run.json from a different run before overwriting.
+  if (existsSync(/*turbopackIgnore: true*/ GENERATED_FILES.simRun)) {
+    try {
+      const rawExisting = readFileSync(/*turbopackIgnore: true*/ GENERATED_FILES.simRun, "utf8");
+      const parsedExisting: unknown = JSON.parse(rawExisting);
+      if (isSimRunFile(parsedExisting) && parsedExisting.summary.runId !== file.summary.runId) {
+        const existingSafeId = path.basename(parsedExisting.summary.runId).replace(/[^a-zA-Z0-9._-]/g, "_");
+        const preservedPath = path.join(SIM_RUNS_DIR, `${existingSafeId}.json`);
+        if (!existsSync(/*turbopackIgnore: true*/ preservedPath)) {
+          writeFileSync(/*turbopackIgnore: true*/ preservedPath, rawExisting, "utf8");
+        }
+      }
+    } catch {
+      /* ignore unreadable legacy file */
+    }
+  }
+
+  const safeId = path.basename(file.summary.runId).replace(/[^a-zA-Z0-9._-]/g, "_");
+  const target = path.join(SIM_RUNS_DIR, `${safeId}.json`);
+  const json = JSON.stringify(file, null, 2);
+  writeFileSync(/*turbopackIgnore: true*/ target, json, "utf8");
+  writeFileSync(/*turbopackIgnore: true*/ GENERATED_FILES.simRun, json, "utf8");
   return target;
 }

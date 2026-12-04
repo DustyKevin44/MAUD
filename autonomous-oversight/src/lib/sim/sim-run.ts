@@ -13,7 +13,7 @@
 import { randomUUID } from "node:crypto";
 import { FAST_MODEL, createLimiter, llmAvailable } from "@/lib/anthropic";
 import { runFastGate } from "@/lib/auditors/fast-path/gate-orchestrator";
-import { GENERATED_FILES, loadGeneratedWorkspace, writeGeneratedJson } from "@/lib/data-loader";
+import { loadGeneratedWorkspace, writeSimRunFile } from "@/lib/data-loader";
 import { createRollingStateEngine } from "@/lib/state/rolling-state";
 import type { PlantedScenario } from "@/types/dashboard";
 import type { SimEventResult, SimRunFile, SimRunSummary, SimScenarioResult } from "@/types/sim";
@@ -79,9 +79,9 @@ function save(job: Job): void {
   refresh(job);
   const file: SimRunFile = { summary: job.summary, results: [...job.results].sort((a, b) => a.index - b.index) };
   try {
-    writeGeneratedJson("simRun", file);
+    writeSimRunFile(file);
   } catch (err) {
-    console.warn("[sim] could not save", GENERATED_FILES.simRun, err);
+    console.warn("[sim] could not save sim run", job.summary.runId, err);
   }
 }
 

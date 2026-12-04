@@ -183,6 +183,8 @@ export interface DashboardData {
   liveLog: LiveLogEntry[];
   /** Last Simulation & Eval run (data/generated/claude-run.json), if any. */
   simRun?: import("./sim").SimRunSummary | null;
+  /** All saved Simulation & Eval runs with their 3-way eval scorecards (newest first). */
+  simRuns?: import("./sim").SimRunEvalEntry[];
 }
 
 // ---------------------------------------------------------------------------

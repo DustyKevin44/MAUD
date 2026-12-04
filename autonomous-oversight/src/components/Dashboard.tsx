@@ -54,6 +54,7 @@ function writeTab(id: TabId) {
 /** Cheap change-signature so polling doesn't re-render 1,200 events for nothing. */
 function signature(d: DashboardData): string {
   const ll = d.liveLog ?? [];
+  const sr = d.simRuns ?? [];
   return [
     d.source,
     d.workspace?.meta?.generatedAt,
@@ -63,6 +64,8 @@ function signature(d: DashboardData): string {
     d.eval?.generatedAt ?? "no-eval",
     ll.length,
     ll[0]?.receivedAt ?? "",
+    sr.length,
+    sr.map((r) => `${r.summary.runId}:${r.summary.status}:${r.summary.completed}:${r.summary.finishedAt ?? ""}`).join(","),
   ].join("|");
 }
 
@@ -143,6 +146,12 @@ export function Dashboard({ initialHandbook }: { initialHandbook: string }) {
     if (tab !== "live") return;
     const id = window.setInterval(() => void fetchDashboard(), LIVE_POLL_MS);
     return () => window.clearInterval(id);
+  }, [tab, fetchDashboard]);
+
+  // Refresh when opening 3-Way Eval so newly generated Simulation & Eval runs appear immediately.
+  useEffect(() => {
+    if (tab !== "eval") return;
+    void fetchDashboard();
   }, [tab, fetchDashboard]);
 
   const refresh = useCallback(() => {

@@ -11,7 +11,7 @@ import { useSetting } from "@/components/shared/settings";
 import { SimRunResults } from "./SimRunResults";
 
 const POLL_MS = 1000;
-const QUICK_COUNTS = [50, 200, 500];
+const QUICK_COUNTS = [20, 50, 200, 500];
 
 type SimResponse = { run: SimRunSummary | null; totalEvents?: number; error?: string };
 
@@ -162,7 +162,7 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
             icon={active ? LoaderCircle : FlaskConical}
             className={active ? "[&_h2>svg]:animate-spin" : undefined}
             title={active ? "Live results" : "Last run"}
-            subtitle={`Saved to data/generated/claude-run.json · run ${run.runId} · started ${new Date(run.startedAt).toLocaleTimeString()}`}
+            subtitle={`Saved as data/generated/sim-runs/${run.runId}.json · started ${new Date(run.startedAt).toLocaleTimeString()} · selectable in 3-Way Eval`}
           />
           <SimRunResults run={run} />
           {run.recent.length ? (

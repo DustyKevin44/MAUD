@@ -1,6 +1,7 @@
 /**
  * "Simulation & Eval" tab: the fast gate (3 auditors) run over the first N events of the 30-day workspace.
- * Saved to data/generated/claude-run.json and shown on the 3-Way Eval tab.
+ * Each run is saved to data/generated/sim-runs/<runId>.json (and latest to data/generated/claude-run.json),
+ * and can be selected on the 3-Way Eval tab.
  */
 import type { ScenarioKind } from "./dashboard";
 import type { FastAuditorId, GateDecisionKind } from "./verdict";
@@ -63,8 +64,14 @@ export interface SimRunSummary {
   recent: SimEventResult[];
 }
 
-/** Contents of data/generated/claude-run.json. */
+/** Contents of data/generated/sim-runs/<runId>.json and data/generated/claude-run.json. */
 export interface SimRunFile {
   summary: SimRunSummary;
   results: SimEventResult[];
+}
+
+/** A saved Simulation & Eval run paired with its 3-way eval scorecard over the same audited events. */
+export interface SimRunEvalEntry {
+  summary: SimRunSummary;
+  eval: import("./dashboard").EvalComparison;
 }
