@@ -194,7 +194,7 @@ function DatasetSwitcher({
       <CardHeader
         icon={FlaskConical}
         title="Statistics dataset"
-        subtitle="Switch between the precomputed 30-day baseline and runs generated in Simulation & Eval"
+        subtitle="Switch between the precomputed 30-day baseline and runs generated in the Simulation tab"
       />
       <div role="radiogroup" aria-label="Evaluation dataset" className="flex flex-wrap gap-2.5">
         {baseline ? (
@@ -254,7 +254,7 @@ function DatasetSwitcher({
         })}
       </div>
       {simRuns.length === 0 ? (
-        <p className="mt-3 text-[15px] text-ink-2">Run an audit in the Simulation &amp; Eval tab to add generated runs here.</p>
+        <p className="mt-3 text-[15px] text-ink-2">Run an audit in the Simulation tab to add generated runs here.</p>
       ) : null}
     </Card>
   );
@@ -467,7 +467,7 @@ function Scorecard({
           </div>
         ) : (
           <p className="text-base text-ink-2">
-            No planted scenarios fall inside the first {fmtInt(ev.totalRawEvents)} audited events (run more events in Simulation &amp; Eval to
+            No planted scenarios fall inside the first {fmtInt(ev.totalRawEvents)} audited events (run more events in the Simulation tab to
             include planted scenarios).
           </p>
         )}

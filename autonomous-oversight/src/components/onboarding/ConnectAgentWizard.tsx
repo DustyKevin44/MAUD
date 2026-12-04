@@ -265,7 +265,7 @@ export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHa
   }
 
   return (
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+    <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       {/* ------------------------------------------------------------ left: Policy & Auto-generated Rolling State */}
       <div className="flex flex-col gap-5">
         <Card>
@@ -391,7 +391,7 @@ export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHa
               variant="secondary"
               icon={busyAction === "compile" ? LoaderCircle : Sparkles}
               disabled={busyAction !== null || heuristicOnly}
-              title={heuristicOnly ? "Turn off Heuristic model in the footer to extract with Claude" : "Use Claude to extract rules from free-form handbook prose"}
+              title={heuristicOnly ? "Turn off Heuristic model in Gate settings to extract with Claude" : "Use Claude to extract rules from free-form handbook prose"}
               onClick={() => void callOnboarding("compile", true)}
             >
               {busyAction === "compile" ? "Extracting…" : "Extract with Claude"}

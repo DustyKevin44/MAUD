@@ -64,7 +64,7 @@ export function ToolCallInjector({
           title="Inject a tool call"
           subtitle={
             autoSend
-              ? "Click a preset: it loads into the payload below and goes straight through the gate (auto-send is on in the footer)"
+              ? "Click a preset: it loads into the payload below and goes straight through the gate (Auto-send is on in Gate settings)"
               : "Click a preset to load it, then Send · ▶ loads and sends in one click"
           }
         />

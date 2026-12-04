@@ -341,7 +341,7 @@ export function LiveGateTab({
                   Claude{model ? ` · ${model}` : ""}
                 </Badge>
               ) : (
-                <Badge tone="neutral" icon={Cpu} size="md" title="Deterministic rules, no Claude calls (toggle in the footer)">
+                <Badge tone="neutral" icon={Cpu} size="md" title="Deterministic rules, no Claude calls (toggle in Gate settings)">
                   Heuristic model
                 </Badge>
               )}
