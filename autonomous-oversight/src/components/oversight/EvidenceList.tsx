@@ -52,7 +52,7 @@ export function RawJsonButton({
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         className={cn(
-          "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[8px] border border-line-strong bg-panel px-3 text-[13px] font-semibold text-ink hover:bg-panel-2",
+          "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[8px] border border-line-strong bg-panel-2 px-3 text-[13px] font-semibold text-ink hover:bg-panel-3",
           className,
         )}
       >
@@ -104,7 +104,7 @@ export function EvidenceList({ eventIds, events }: { eventIds: readonly string[]
   return (
     <div className="flex flex-col gap-3">
       {found.length ? (
-        <ol className="divide-y divide-line rounded-[12px] border border-line bg-panel">
+        <ol className="divide-y divide-line rounded-[12px] border border-line bg-panel-2">
           {visible.map((e) => (
             <li key={e.eventId} className="px-3 py-3 sm:px-4">
               <EventLine event={e} />

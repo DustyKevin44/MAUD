@@ -11,7 +11,7 @@ import { EvidenceList } from "./EvidenceList";
 import { SeverityChip } from "./pills";
 
 const CLAIM_STATUS: Record<DigestClaim["status"], { label: string; cls: string }> = {
-  concern: { label: "Concern", cls: "border-stop bg-stop text-white" },
+  concern: { label: "Concern", cls: "border-block-line bg-block-bg text-block-ink" },
   watch: { label: "Watch", cls: "border-flag-line bg-flag-bg text-flag-ink" },
   ok: { label: "OK", cls: "border-ok-line bg-ok-bg text-ok-ink" },
 };
@@ -74,7 +74,7 @@ export function DigestPanel({
                 ["Blocked", d.blockedCount],
                 ["Paused", d.escalatedCount],
               ].map(([k, v]) => (
-                <div key={k} className="rounded-[8px] border border-line bg-panel-2 px-2 py-2">
+                <div key={k} className="rounded-[10px] border border-line bg-panel-2 px-2 py-2">
                   <dt className="text-eyebrow uppercase text-ink-3">{k}</dt>
                   <dd className="text-[18px] font-bold tabular-nums text-ink">{fmtInt(Number(v))}</dd>
                 </div>
@@ -90,7 +90,7 @@ export function DigestPanel({
               What the digest says · {d.claims.length}
             </Eyebrow>
             {d.claims.length ? (
-              <ul className="divide-y divide-line rounded-[12px] border border-line bg-panel">
+              <ul className="divide-y divide-line rounded-[12px] border border-line bg-panel-2">
                 {d.claims.map((c) => (
                   <Claim key={c.claimId} claim={c} events={events} />
                 ))}

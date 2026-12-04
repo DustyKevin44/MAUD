@@ -12,7 +12,7 @@ export function LiveChecks({ checks, selectedId, alertHref }: { checks: AlertVM[
   if (!checks.length) return null;
   const visible = all ? checks : checks.slice(0, SHOWN);
   return (
-    <section aria-labelledby="live-title" className="rounded-[12px] border border-accent-line bg-panel">
+    <section aria-labelledby="live-title" className="rounded-[14px] border border-accent-line bg-panel">
       <div className="px-4 pt-4 sm:px-5">
         <h2 id="live-title" className="text-h2 text-ink">
           Live checks · {checks.length}

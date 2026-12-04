@@ -50,10 +50,10 @@ export function AlertDetail({
     <article className="flex flex-col gap-4">
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <StatusPill status={alert.status} />
+          <StatusPill status={alert.status} size="lg" />
           <SeverityChip severity={alert.severity} />
           <span className="inline-flex items-center gap-1.5 text-[13px] text-ink-2">
-            <Marker kind={alert.marker} label={false} />
+            <Marker kind={alert.marker} status={alert.status} label={false} />
             {alert.source === "live" ? SOURCE_LABEL.live : MARKER_LABEL[alert.marker]}
           </span>
         </div>
@@ -86,7 +86,18 @@ export function AlertDetail({
 
       {alert.action && alert.explanation ? (
         <Section title={alert.status === "clear" ? "What the auditors said" : "Why it was flagged"}>
-          <p className="text-[14px] text-ink [overflow-wrap:anywhere]">{alert.explanation}</p>
+          {alert.perAuditor && alert.perAuditor.length > 1 ? (
+            <ul className="flex flex-col gap-3">
+              {alert.perAuditor.map((r) => (
+                <li key={r.auditorId}>
+                  <p className="text-[13px] font-semibold text-ink-2">{r.name}</p>
+                  <p className="text-[14px] text-ink [overflow-wrap:anywhere]">{r.reason}</p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[14px] text-ink [overflow-wrap:anywhere]">{alert.explanation}</p>
+          )}
         </Section>
       ) : null}
 
@@ -94,7 +105,7 @@ export function AlertDetail({
         <Section title={alert.rules.length === 1 ? "Rule" : "Rules"}>
           <ul className="flex flex-wrap gap-1.5">
             {alert.rules.map((r) => (
-              <li key={r} className="rounded-[6px] border border-line bg-panel-2 px-2 py-1 text-[13px] font-medium text-ink [overflow-wrap:anywhere]">
+              <li key={r} className="rounded-[8px] border border-line-strong bg-panel-2 px-2.5 py-1 font-mono text-[12.5px] text-ink [overflow-wrap:anywhere]">
                 {r}
               </li>
             ))}

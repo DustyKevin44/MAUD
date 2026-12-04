@@ -20,10 +20,16 @@ function isActive(pathname: string, href: string) {
 
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden className={cn("size-6 shrink-0", className)}>
-      <rect width="24" height="24" rx="6" fill="currentColor" />
-      <circle cx="12" cy="12" r="5.25" fill="none" stroke="#fff" strokeWidth="2.5" />
-      <circle cx="12" cy="12" r="1.75" fill="#fff" />
+    <svg viewBox="0 0 24 24" aria-hidden className={cn("size-7 shrink-0", className)}>
+      <defs>
+        <linearGradient id="ovs-logo" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#6ea8fe" />
+          <stop offset="1" stopColor="#2f6fdb" />
+        </linearGradient>
+      </defs>
+      <rect width="24" height="24" rx="7" fill="url(#ovs-logo)" />
+      <circle cx="12" cy="12" r="5.5" fill="none" stroke="#0a0d13" strokeWidth="2.25" />
+      <circle cx="12" cy="12" r="1.9" fill="#0a0d13" />
     </svg>
   );
 }
@@ -56,7 +62,7 @@ export function TopNav() {
       </a>
       <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center gap-3 px-4 sm:px-6">
         <Link href="/" className="-ml-1 flex min-h-11 shrink-0 items-center gap-2 rounded-[8px] px-1 text-[16px] font-bold text-ink">
-          <LogoMark className="text-ink" />
+          <LogoMark />
           Oversight
         </Link>
 

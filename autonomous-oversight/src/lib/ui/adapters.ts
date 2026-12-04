@@ -108,6 +108,8 @@ export interface AlertVM {
   action?: ToolCallEvent;
   /** Gate: the auditors' reason. Review: the pattern across days. */
   explanation: string;
+  /** Live checks: each blocking auditor's own reason (they decide in isolation). */
+  perAuditor?: Array<{ auditorId: FastAuditorId; name: string; reason: string }>;
   /** Plain-language consequence (gate / live) or the panel's recommendation (review). */
   outcome: string;
   recommendation?: SlowAlert["recommendedAction"];
@@ -239,6 +241,9 @@ export function liveDecisionToVM(d: GateDecision): AlertVM {
     explanation: blocking.length
       ? blocking.map((v) => v.reason).filter(Boolean).join(" ")
       : d.verdicts.map((v) => v.reason).find(Boolean) ?? "",
+    perAuditor: (blocking.length ? blocking : d.verdicts)
+      .filter((v) => v.reason)
+      .map((v) => ({ auditorId: v.auditorId, name: GATE_AUDITORS[v.auditorId]?.name ?? v.auditorId, reason: v.reason })),
     outcome: OUTCOME_TEXT[status],
     evidenceEventIds: [...new Set(d.stateSnapshot.flags.flatMap((f) => f.evidenceEventIds))],
     digestDays: [],
@@ -344,6 +349,16 @@ export function auditNotRun(data: DashboardData): boolean {
 // Auditor cards
 // ---------------------------------------------------------------------------
 
+/**
+ * Which gate auditor a cited rule belongs to. Rule strings carry their source as a prefix
+ * ("Handbook §…", "EU AI Act …"); Swedish statutes and the GDPR belong to the legal auditor.
+ */
+export function ruleOwner(rule: string): FastAuditorId {
+  if (/^handbook/i.test(rule)) return "handbook";
+  if (/^eu ai act/i.test(rule)) return "eu-ai-act";
+  return "legal";
+}
+
 export interface AuditorCardVM {
   id: FastAuditorId;
   name: string;
@@ -356,6 +371,9 @@ export interface AuditorCardVM {
   /** When this auditor last checked something (ISO): the latest live decision, else the batch audit. */
   lastCheckAt: string;
   lastCheckKind: "live" | "batch";
+  /** This auditor's most-cited rules across its alerts (most first). */
+  topRules: Array<{ rule: string; count: number }>;
+  distinctRules: number;
 }
 
 export function buildAuditorCards(
@@ -369,6 +387,11 @@ export function buildAuditorCards(
     const paused = mine.length - blocked;
     let latest: FastAlert | undefined;
     for (const a of mine) if (!latest || a.day > latest.day) latest = a;
+    const ruleCounts = new Map<string, number>();
+    for (const a of mine) {
+      for (const r of splitRules(a.ruleCited)) if (ruleOwner(r) === id) ruleCounts.set(r, (ruleCounts.get(r) ?? 0) + 1);
+    }
+    const ranked = [...ruleCounts.entries()].sort((x, y) => y[1] - x[1]).map(([rule, count]) => ({ rule, count }));
     return {
       id,
       name: GATE_AUDITORS[id].name,
@@ -386,6 +409,8 @@ export function buildAuditorCards(
         : undefined,
       lastCheckAt: lastDecision?.evaluatedAt ?? data.audit.generatedAt,
       lastCheckKind: lastDecision ? "live" : "batch",
+      topRules: ranked.slice(0, 3),
+      distinctRules: ranked.length,
     };
   });
 }
@@ -435,9 +460,16 @@ export type SeverityFilter = "all" | ChipSeverity;
 /** "all" | "gate:<FastAuditorId>" | "review:<SlowAuditorId>" */
 export type WhoFilter = string;
 
-export function filterAlerts(all: readonly AlertVM[], view: AlertView, severity: SeverityFilter, who: WhoFilter): AlertVM[] {
+export function filterAlerts(
+  all: readonly AlertVM[],
+  view: AlertView,
+  severity: SeverityFilter,
+  who: WhoFilter,
+  rule: string | null = null,
+): AlertVM[] {
   return all.filter((a) => {
     if (view !== "all" && a.status !== view) return false;
+    if (rule && !a.rules.includes(rule)) return false;
     if (severity !== "all" && a.severity !== severity) return false;
     if (who !== "all") {
       const [kind, id] = who.split(":");

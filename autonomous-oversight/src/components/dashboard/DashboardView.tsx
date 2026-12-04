@@ -33,13 +33,13 @@ import { LiveChecks } from "./LiveChecks";
 export function DashboardSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading the dashboard" className="flex flex-col gap-6">
-      <div className="h-56 animate-pulse rounded-[12px] border border-line bg-panel" />
+      <div className="h-72 animate-pulse rounded-[16px] border border-line bg-panel" />
       <div className="grid gap-4 lg:grid-cols-3">
         {[0, 1, 2].map((i) => (
-          <div key={i} className="h-52 animate-pulse rounded-[12px] border border-line bg-panel" />
+          <div key={i} className="h-96 animate-pulse rounded-[14px] border border-line bg-panel" />
         ))}
       </div>
-      <div className="h-96 animate-pulse rounded-[12px] border border-line bg-panel" />
+      <div className="h-96 animate-pulse rounded-[14px] border border-line bg-panel" />
     </div>
   );
 }
@@ -47,10 +47,10 @@ export function DashboardSkeleton() {
 function SectionTitle({ id, title, sub }: { id: string; title: string; sub?: string }) {
   return (
     <div className="mb-3">
-      <h2 id={id} className="text-h2 text-ink">
+      <h2 id={id} className="text-[18px] font-semibold tracking-tight text-ink">
         {title}
       </h2>
-      {sub ? <p className="mt-0.5 text-[13px] text-ink-3">{sub}</p> : null}
+      {sub ? <p className="mt-0.5 text-[14px] text-ink-3">{sub}</p> : null}
     </div>
   );
 }
@@ -125,10 +125,18 @@ export function DashboardView() {
     [dayVM, alerts],
   );
 
-  const showAuditorAlerts = useCallback((id: FastAuditorId) => {
-    setFilters({ view: "all", severity: "all", who: `gate:${id}` });
+  const focusQueue = useCallback((next: AttentionFilters) => {
+    setFilters(next);
     listRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
   }, []);
+  const showAuditorAlerts = useCallback(
+    (id: FastAuditorId) => focusQueue({ view: "all", severity: "all", who: `gate:${id}`, rule: null }),
+    [focusQueue],
+  );
+  const showRule = useCallback(
+    (id: FastAuditorId, rule: string) => focusQueue({ view: "all", severity: "all", who: `gate:${id}`, rule }),
+    [focusQueue],
+  );
 
   if (!data || !alerts || !verdict) {
     if (state.loading) return <DashboardSkeleton />;
@@ -168,12 +176,12 @@ export function DashboardView() {
           </p>
         </div>
       ) : data.audit.mode === "offline-heuristic" ? (
-        <div role="note" className="flex items-start gap-3 rounded-[12px] border border-accent-line bg-accent-wash px-4 py-3">
+        <div role="note" className="flex items-start gap-3 rounded-[12px] border border-line bg-panel px-4 py-3">
           <Info aria-hidden className="mt-0.5 size-5 shrink-0 text-accent" />
           <p className="text-[14px] text-ink-2">
             <span className="font-semibold text-ink">Example data:</span> these 30 days were checked with the deterministic heuristics, no
             Claude tokens used. Claude checks actions only when you ask, on the Demo page or with{" "}
-            <code className="whitespace-nowrap rounded bg-panel px-1 font-mono text-ink">npm run audit -- --llm</code>.
+            <code className="whitespace-nowrap rounded bg-panel-3 px-1 font-mono text-ink">npm run audit -- --llm</code>.
           </p>
         </div>
       ) : null}
@@ -187,6 +195,8 @@ export function DashboardView() {
               card={c}
               latestHref={c.latest ? alertHref(c.latest.alertId) : undefined}
               onShowAlerts={() => showAuditorAlerts(c.id)}
+              onRule={(r) => showRule(c.id, r)}
+              activeRule={filters.who === `gate:${c.id}` ? filters.rule : null}
             />
           ))}
         </div>
@@ -200,7 +210,7 @@ export function DashboardView() {
 
         {/* Inline detail from lg; below lg the same detail opens in a bottom sheet. */}
         <aside aria-label="Alert details" className="hidden min-w-0 lg:sticky lg:top-20 lg:block">
-          <div className="max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-[12px] border border-line bg-panel p-6">
+          <div className="max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-[14px] border border-line bg-panel p-6">
             {selected ? (
               <AlertDetail key={selected.id} alert={selected} events={events} dayHref={dayHref} />
             ) : selectedId ? (
@@ -216,7 +226,7 @@ export function DashboardView() {
         </aside>
       </div>
 
-      <section aria-labelledby="days-title" className="rounded-[12px] border border-line bg-panel p-4 sm:p-5">
+      <section aria-labelledby="days-title" className="rounded-[14px] border border-line bg-panel p-4 sm:p-5">
         <SectionTitle
           id="days-title"
           title={`${days.length} days at a glance`}
