@@ -65,12 +65,12 @@ export function RawJsonButton({
 }
 
 /** One tool call: when, who, which tool, what — plus its raw JSON. */
-export function EventLine({ event, className }: { event: ToolCallEvent; className?: string }) {
+export function EventLine({ event, hideSummary = false, className }: { event: ToolCallEvent; hideSummary?: boolean; className?: string }) {
   return (
     <div className={cn("flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4", className)}>
       <div className="min-w-0">
-        <p className="text-[14px] font-medium text-ink [overflow-wrap:anywhere]">{event.summary || event.toolName}</p>
-        <p className="mt-0.5 text-[12px] text-ink-3 [overflow-wrap:anywhere]">
+        {hideSummary ? null : <p className="text-[14px] font-medium text-ink [overflow-wrap:anywhere]">{event.summary || event.toolName}</p>}
+        <p className={cn("text-[12px] text-ink-3 [overflow-wrap:anywhere]", !hideSummary && "mt-0.5")}>
           <span className="font-mono">{event.eventId}</span>
           <span aria-hidden> · </span>
           {fmtTimestamp(event.timestamp)}

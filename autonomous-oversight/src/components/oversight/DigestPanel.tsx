@@ -64,7 +64,7 @@ export function DigestPanel({
         <>
           <section className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <Eyebrow>Daily digest</Eyebrow>
+              <Eyebrow>Summary · risk</Eyebrow>
               <SeverityChip severity={d.riskLevel} />
             </div>
             <p className="text-[15px] font-medium text-ink [overflow-wrap:anywhere]">{d.headline}</p>

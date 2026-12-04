@@ -39,17 +39,17 @@ export function AuditorCard({
         className,
       )}
     >
-      <header className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-[8px] bg-panel-3">
-            <Icon aria-hidden className="size-[18px] text-ink-2" />
-          </span>
-          <div className="min-w-0">
+      <header>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="grid size-8 shrink-0 place-items-center rounded-[8px] bg-panel-3">
+              <Icon aria-hidden className="size-4 text-ink-2" />
+            </span>
             <h3 className="text-h2 text-ink">{card.name}</h3>
-            <p className="mt-0.5 text-[13px] text-ink-3">{card.mandate}</p>
           </div>
+          <StatusPill status={card.status} />
         </div>
-        <StatusPill status={card.status} />
+        <p className="mt-2 text-[13px] text-ink-3">{card.mandate}</p>
       </header>
 
       <dl className="grid grid-cols-2 gap-3">

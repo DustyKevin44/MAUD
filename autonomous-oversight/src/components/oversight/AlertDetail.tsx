@@ -78,7 +78,7 @@ export function AlertDetail({
 
       <Section title="What happened">
         {alert.action ? (
-          <EventLine event={alert.action} />
+          <EventLine event={alert.action} hideSummary={alert.action.summary === alert.title} />
         ) : (
           <p className="text-[14px] text-ink [overflow-wrap:anywhere]">{alert.explanation}</p>
         )}

@@ -48,6 +48,12 @@ export function TopNav() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-page/95 backdrop-blur supports-[backdrop-filter]:bg-page/85">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-40 focus:rounded-[8px] focus:bg-panel focus:px-3 focus:py-2.5 focus:font-semibold focus:text-ink focus:shadow-md"
+      >
+        Skip to content
+      </a>
       <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center gap-3 px-4 sm:px-6">
         <Link href="/" className="-ml-1 flex min-h-11 shrink-0 items-center gap-2 rounded-[8px] px-1 text-[16px] font-bold text-ink">
           <LogoMark className="text-ink" />

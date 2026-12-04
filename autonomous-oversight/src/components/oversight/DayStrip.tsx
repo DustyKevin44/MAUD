@@ -20,7 +20,7 @@ function dayLabel(d: DayVM): string {
 export function DayStrip({ days, selectedDay, hrefFor }: { days: DayVM[]; selectedDay: number | null; hrefFor: (day: number) => string }) {
   return (
     <div className="flex flex-col gap-3">
-      <ol className="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-1.5">
+      <ol className="grid grid-cols-6 gap-1.5 sm:grid-cols-10 lg:grid-cols-15">
         {days.map((d) => {
           const selected = d.day === selectedDay;
           return (

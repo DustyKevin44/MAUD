@@ -21,6 +21,7 @@ export function Tabs<Id extends string>({
   idPrefix,
   ariaLabel = "Sections",
   className,
+  fill = false,
 }: {
   items: TabItem<Id>[];
   value: Id;
@@ -28,6 +29,8 @@ export function Tabs<Id extends string>({
   idPrefix: string;
   ariaLabel?: string;
   className?: string;
+  /** Equal-width tabs that always fit (label over count on small screens). */
+  fill?: boolean;
 }) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -50,7 +53,11 @@ export function Tabs<Id extends string>({
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={onKeyDown}
-      className={cn("flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:thin]", className)}
+      className={cn(
+        "border-b border-line",
+        fill ? "grid auto-cols-fr grid-flow-col" : "flex gap-1 overflow-x-auto [scrollbar-width:thin]",
+        className,
+      )}
     >
       {items.map((t, i) => {
         const active = t.id === value;
@@ -69,7 +76,8 @@ export function Tabs<Id extends string>({
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(t.id)}
             className={cn(
-              "-mb-px flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-[14px] font-semibold transition-colors",
+              "-mb-px flex min-h-11 shrink-0 items-center border-b-2 text-[14px] font-semibold transition-colors",
+              fill ? "min-w-0 flex-col justify-center gap-0.5 px-1 py-1.5 sm:flex-row sm:gap-2 sm:px-3" : "gap-2 px-3",
               active ? "border-accent text-ink" : "border-transparent text-ink-3 hover:text-ink",
             )}
           >
