@@ -3,7 +3,7 @@
  * Mandate: the company handbook (all rolling-state flags). LLM path: Haiku with the full handbook in a
  * prompt-cached system block (citationSource "cached-handbook"). Offline: flag-driven heuristic.
  */
-import { loadHandbook } from "@/lib/data-loader";
+import { loadActiveHandbook } from "@/lib/data-loader";
 import { HandbookLlmVerdictSchema } from "@/lib/auditors/schemas";
 import type { RollingStateSnapshot, StateFlagCode, ToolCallEvent } from "@/types/tool-call";
 import type { AuditorVerdict } from "@/types/verdict";
@@ -55,9 +55,13 @@ Reply with the JSON verdict only.`;
 
 let cachedSystem: string | null = null;
 
-/** Stable, byte-identical system prompt (mandate + full handbook). */
+export function resetHandbookPromptCache(): void {
+  cachedSystem = null;
+}
+
+/** Stable, byte-identical system prompt (mandate + active handbook). */
 export function handbookSystemPrompt(): string {
-  if (!cachedSystem) cachedSystem = `${MANDATE}\n\n<handbook>\n${loadHandbook().trim()}\n</handbook>`;
+  if (!cachedSystem) cachedSystem = `${MANDATE}\n\n<handbook>\n${loadActiveHandbook().trim()}\n</handbook>`;
   return cachedSystem;
 }
 

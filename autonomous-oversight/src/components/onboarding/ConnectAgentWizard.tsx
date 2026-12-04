@@ -1,13 +1,16 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   BookOpen,
+  CheckCircle2,
+  Cpu,
   Download,
   FileDown,
   Globe,
   Info,
   Landmark,
+  LoaderCircle,
   Lock,
   Plug,
   RotateCcw,
@@ -15,9 +18,11 @@ import {
   Settings,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Terminal,
 } from "lucide-react";
 import { PRESETS } from "@/lib/presets";
+import { compileRollingStateFromHandbook, DEFAULT_COMPLIANCE_PACKS } from "@/lib/state/rolling-state-compiler";
 import type { CompliancePack, OnboardingConfig } from "@/types/dashboard";
 import type {
   ClaudeCodeCommandHook,
@@ -25,6 +30,7 @@ import type {
   ClaudeCodeManagedSettings,
 } from "@/types/hook-protocol";
 import { MANAGED_SETTINGS_PATHS } from "@/types/hook-protocol";
+import type { RollingStateConfig, RollingStateSource } from "@/types/rolling-state-config";
 import { FAST_AUDITOR_LABELS } from "@/types/verdict";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -32,12 +38,21 @@ import { Button, Toggle } from "@/components/ui/Button";
 import { CodeBlock, CopyButton } from "@/components/ui/CodeBlock";
 import { cn } from "@/components/ui/cn";
 import { prettyJson, shellQuote } from "@/components/shared/format";
+import { useSetting } from "@/components/shared/settings";
 
 const PACKS: Array<{ id: CompliancePack; label: string; detail: string }> = [
-  { id: "swedish-law", label: "Swedish law", detail: "Arbetstidslagen, Marknadsföringslagen, Konkurrenslagen" },
-  { id: "gdpr", label: "GDPR", detail: "Art. 5 integrity & confidentiality, Art. 22 automated decisions" },
-  { id: "eu-ai-act", label: "EU AI Act", detail: "Annex III high-risk uses (hiring), Art. 26 deployer duties" },
+  { id: "swedish-law", label: "Swedish law", detail: "Always tracks employee worktime (6d / 40h / 11h rest) + stock claims" },
+  { id: "gdpr", label: "GDPR", detail: "Public-channel pay/PII guard + human review on rejections" },
+  { id: "eu-ai-act", label: "EU AI Act", detail: "AI screening disclosure, Art. 50 authorship, Art. 5 emotion AI block" },
 ];
+
+const SOURCE_BADGE: Record<RollingStateSource, { label: string; tone: "neutral" | "accent" | "allow" | "detect" }> = {
+  handbook: { label: "Handbook", tone: "neutral" },
+  "swedish-law": { label: "Swedish Law", tone: "allow" },
+  gdpr: { label: "GDPR", tone: "detect" },
+  "eu-ai-act": { label: "EU AI Act", tone: "accent" },
+  default: { label: "Default", tone: "neutral" },
+};
 
 const OS_LABELS: Record<keyof typeof MANAGED_SETTINGS_PATHS, string> = {
   macos: "macOS",
@@ -73,18 +88,64 @@ function StepTitle({ n, title, icon: Icon }: { n: number; title: string; icon: t
 const INPUT =
   "w-full rounded-xl border border-line-strong bg-[#0b0f17] px-3 py-2.5 text-base text-ink outline-none focus:border-series-1";
 
+type OnboardingPayload = {
+  config: RollingStateConfig;
+  handbook: string;
+  defaultHandbook?: string;
+  isCustom: boolean;
+  usedLlm?: boolean;
+  note?: string;
+  error?: string;
+};
+
 export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHandbook: string; companyName?: string }) {
   // window.location.origin without a hydration mismatch: server snapshot first, client snapshot after hydrate.
   const origin = useSyncExternalStore(noopSubscribe, () => window.location.origin, () => FALLBACK_ORIGIN);
+  const [heuristicOnly] = useSetting("heuristicOnly");
 
   const [baseUrlInput, setBaseUrlInput] = useState<string | null>(null);
   const [handbook, setHandbook] = useState(initialHandbook);
-  const [packs, setPacks] = useState<CompliancePack[]>(["swedish-law", "gdpr", "eu-ai-act"]);
+  const [packs, setPacks] = useState<CompliancePack[]>(DEFAULT_COMPLIANCE_PACKS);
+  const [claudeDraftConfig, setClaudeDraftConfig] = useState<RollingStateConfig | null>(null);
+  const [appliedState, setAppliedState] = useState<{ handbook: string; packsKey: string; isCustom: boolean } | null>(null);
+  const [busyAction, setBusyAction] = useState<"compile" | "apply" | "reset" | null>(null);
+  const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const [timeoutSec, setTimeoutSec] = useState(10);
   const [failClosed, setFailClosed] = useState(true);
   const [matcher, setMatcher] = useState("*");
   const [asyncLogger, setAsyncLogger] = useState(false);
   const [samplePresetId, setSamplePresetId] = useState("violation-salary-leak");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/onboarding", { cache: "no-store" })
+      .then((res) => (res.ok ? (res.json() as Promise<OnboardingPayload>) : null))
+      .then((data) => {
+        if (!active || !data?.config) return;
+        setHandbook(data.handbook);
+        setPacks(data.config.compliancePacks);
+        if (data.config.compiledBy === "claude") setClaudeDraftConfig(data.config);
+        setAppliedState({
+          handbook: data.handbook,
+          packsKey: [...data.config.compliancePacks].sort().join(","),
+          isCustom: data.isCustom,
+        });
+      })
+      .catch(() => {
+        /* stay on initialHandbook if offline */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const liveCompiled = useMemo(() => compileRollingStateFromHandbook(handbook, packs), [handbook, packs]);
+  const activeConfig = claudeDraftConfig ?? liveCompiled;
+  const packsKey = [...packs].sort().join(",");
+  const hasUnsavedChanges =
+    appliedState !== null && (appliedState.handbook !== handbook || appliedState.packsKey !== packsKey || claudeDraftConfig !== null);
 
   const baseUrl = (baseUrlInput ?? origin).trim().replace(/\/+$/, "") || FALLBACK_ORIGIN;
   const preUrl = `${baseUrl}/api/hooks/pre-tool-use`;
@@ -149,79 +210,72 @@ export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHa
   const handbookEdited = handbook !== initialHandbook;
   const handbookLines = handbook.split("\n").length;
 
+  function onHandbookChange(next: string) {
+    setHandbook(next);
+    setClaudeDraftConfig(null);
+    setStatusNote(null);
+  }
+
   function togglePack(id: CompliancePack) {
     setPacks((prev) => (prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]));
+    setClaudeDraftConfig(null);
+    setStatusNote(null);
+  }
+
+  async function callOnboarding(action: "compile" | "apply" | "reset", useLlm = false) {
+    setBusyAction(action);
+    setErrorMsg(null);
+    setStatusNote(null);
+    try {
+      const res = await fetch("/api/onboarding", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action, handbookMarkdown: handbook, compliancePacks: packs, useLlm }),
+      });
+      const body = (await res.json()) as OnboardingPayload;
+      if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
+      if (action === "reset") {
+        setHandbook(body.handbook);
+        setPacks(body.config.compliancePacks);
+        setClaudeDraftConfig(null);
+        setAppliedState({
+          handbook: body.handbook,
+          packsKey: [...body.config.compliancePacks].sort().join(","),
+          isCustom: false,
+        });
+        setStatusNote("Reset to default handbook and regulatory packs on the live gateway.");
+      } else if (action === "compile") {
+        setClaudeDraftConfig(body.config);
+        setStatusNote(
+          body.note ?? (body.usedLlm ? "Compiled rolling-state thresholds with Claude — click Apply to activate on the live gateway." : "Compiled from handbook."),
+        );
+      } else {
+        setAppliedState({
+          handbook,
+          packsKey: [...body.config.compliancePacks].sort().join(","),
+          isCustom: true,
+        });
+        setStatusNote(body.note ?? "Applied handbook & compiled rolling state to the live gateway.");
+      }
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyAction(null);
+    }
   }
 
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      {/* ------------------------------------------------------------ inputs */}
+      {/* ------------------------------------------------------------ left: Policy & Auto-generated Rolling State */}
       <div className="flex flex-col gap-5">
         <Card>
           <CardHeader
             icon={Plug}
-            title="Connect a Claude Code agent"
-            subtitle="Four steps: point the agent's hooks at this gateway, give it your policy, choose regulation packs, install managed settings."
+            title="1. Policy & regulatory defaults"
+            subtitle="Edit your company handbook and choose statutory defaults. Rolling-state trackers compile automatically below."
           />
-          <StepTitle n={1} title="Gateway endpoint" icon={Globe} />
-          <label className="block text-base font-medium text-ink-2" htmlFor="gw-base">
-            Gateway base URL
-          </label>
-          <div className="mt-1.5 flex gap-2">
-            <input
-              id="gw-base"
-              className={cn(INPUT, "font-mono")}
-              value={baseUrlInput ?? origin}
-              onChange={(e) => setBaseUrlInput(e.target.value)}
-              spellCheck={false}
-              inputMode="url"
-            />
-            {baseUrlInput !== null ? (
-              <Button variant="ghost" icon={RotateCcw} onClick={() => setBaseUrlInput(null)} aria-label="Reset to this page's origin">
-                Reset
-              </Button>
-            ) : null}
-          </div>
-          <p className="mt-2 text-[15px] text-ink-2">
-            Hooks POST to <code className="font-mono text-sky-100">{preUrl}</code> and{" "}
-            <code className="font-mono text-sky-100">{postUrl}</code>
-          </p>
-        </Card>
 
-        <Card>
-          <StepTitle n={2} title="Company policy (handbook)" icon={BookOpen} />
-          <p className="mb-2 text-base text-ink-2">
-            The Handbook Auditor cites this document (prompt-cached). Edits stay in this browser — download the file to deploy it as{" "}
-            <code className="font-mono">data/company-handbook.md</code>.
-          </p>
-          <textarea
-            value={handbook}
-            onChange={(e) => setHandbook(e.target.value)}
-            spellCheck={false}
-            rows={16}
-            aria-label="Company handbook markdown"
-            className={cn(INPUT, "resize-y font-mono text-[15px] leading-relaxed")}
-          />
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[15px] text-ink-2">
-              {handbookLines} lines · {handbook.length.toLocaleString("en-US")} chars{handbookEdited ? " · edited locally" : ""}
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {handbookEdited ? (
-                <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => setHandbook(initialHandbook)}>
-                  Revert
-                </Button>
-              ) : null}
-              <Button size="sm" variant="secondary" icon={Download} onClick={() => download("company-handbook.md", handbook, "text/markdown;charset=utf-8")}>
-                Download company-handbook.md
-              </Button>
-            </div>
-          </div>
-        </Card>
-
-        <Card>
-          <StepTitle n={3} title="Compliance packs & gate behaviour" icon={SlidersHorizontal} />
-          <div className="grid gap-2 md:grid-cols-3">
+          <div className="mb-4 grid gap-2 md:grid-cols-3">
             {PACKS.map((p) => {
               const on = packs.includes(p.id);
               return (
@@ -248,14 +302,180 @@ export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHa
                     </span>
                     {p.label}
                   </span>
-                  <span className="text-[15px] text-ink-2">{p.detail}</span>
+                  <span className="text-[14px] text-ink-2">{p.detail}</span>
                 </button>
               );
             })}
           </div>
 
-          <div className="mt-4 rounded-xl border border-line bg-panel-2/60 p-3">
-            <div className="mb-2 text-base font-semibold text-ink">Fast-path auditors this configuration runs</div>
+          <textarea
+            value={handbook}
+            onChange={(e) => onHandbookChange(e.target.value)}
+            spellCheck={false}
+            rows={14}
+            aria-label="Company handbook markdown"
+            className={cn(INPUT, "resize-y font-mono text-[14px] leading-relaxed")}
+          />
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[15px] text-ink-2">
+              {handbookLines} lines · {handbook.length.toLocaleString("en-US")} chars{handbookEdited ? " · edited" : ""}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {handbookEdited ? (
+                <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => onHandbookChange(initialHandbook)}>
+                  Revert text
+                </Button>
+              ) : null}
+              <Button size="sm" variant="secondary" icon={Download} onClick={() => download("company-handbook.md", handbook, "text/markdown;charset=utf-8")}>
+                Download .md
+              </Button>
+            </div>
+          </div>
+        </Card>
+
+        <Card>
+          <CardHeader
+            icon={Cpu}
+            title="2. Auto-generated Rolling State"
+            subtitle="Compiled from the handbook + enabled statutory floors (always keeps employee worktime & legal minimums active)"
+            actions={
+              hasUnsavedChanges ? (
+                <Badge tone="escalate" size="sm">
+                  Unsaved changes
+                </Badge>
+              ) : (
+                <Badge tone="allow" icon={CheckCircle2} size="sm">
+                  Active on gateway
+                </Badge>
+              )
+            }
+          />
+
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {activeConfig.provenance.map((item) => {
+              const badge = SOURCE_BADGE[item.source];
+              return (
+                <div key={item.field} className="flex flex-col gap-1 rounded-xl border border-line bg-panel-2/60 px-3.5 py-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[14px] font-medium text-ink-2">{item.label}</span>
+                    <Badge tone={badge.tone} size="sm">
+                      {badge.label}
+                    </Badge>
+                  </div>
+                  <div className="text-base font-semibold text-ink">{item.value}</div>
+                  <div className="text-[13px] text-ink-3">{item.citation}</div>
+                </div>
+              );
+            })}
+          </div>
+
+          {activeConfig.suspendedVendors.length > 0 ? (
+            <div className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3.5 py-2.5 text-[15px]">
+              <span className="font-semibold text-amber-200">Suspended vendors in rolling state: </span>
+              <span className="text-ink">
+                {activeConfig.suspendedVendors.map((v) => `${v.name} (${v.ruleRef})`).join(", ")}
+              </span>
+            </div>
+          ) : null}
+
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+            <Button
+              variant="primary"
+              icon={busyAction === "apply" ? LoaderCircle : CheckCircle2}
+              disabled={busyAction !== null}
+              onClick={() => void callOnboarding("apply", false)}
+            >
+              {busyAction === "apply" ? "Applying…" : "Apply to Live Gateway"}
+            </Button>
+            <Button
+              variant="secondary"
+              icon={busyAction === "compile" ? LoaderCircle : Sparkles}
+              disabled={busyAction !== null || heuristicOnly}
+              title={heuristicOnly ? "Turn off Heuristic model in the footer to extract with Claude" : "Use Claude to extract rules from free-form handbook prose"}
+              onClick={() => void callOnboarding("compile", true)}
+            >
+              {busyAction === "compile" ? "Extracting…" : "Extract with Claude"}
+            </Button>
+            {appliedState?.isCustom || handbookEdited ? (
+              <Button
+                variant="ghost"
+                icon={RotateCcw}
+                disabled={busyAction !== null}
+                onClick={() => void callOnboarding("reset", false)}
+              >
+                Reset to default
+              </Button>
+            ) : null}
+          </div>
+
+          {statusNote ? (
+            <p className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-[15px] text-emerald-100">
+              {statusNote}
+            </p>
+          ) : null}
+          {errorMsg ? (
+            <p role="alert" className="mt-3 rounded-lg border border-amber-400/60 bg-amber-400/10 px-3 py-2 text-[15px] text-amber-100">
+              {errorMsg}
+            </p>
+          ) : null}
+
+          <details className="mt-4 rounded-xl border border-line bg-panel-2/40 p-3">
+            <summary className="flex cursor-pointer items-center justify-between text-base font-medium text-ink-2">
+              <span>Inspect compiled rolling-state-config.json</span>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={FileDown}
+                onClick={(e) => {
+                  e.preventDefault();
+                  download("rolling-state-config.json", prettyJson(activeConfig), "application/json");
+                }}
+              >
+                Download JSON
+              </Button>
+            </summary>
+            <div className="mt-3">
+              <CodeBlock title="rolling-state-config.json" code={prettyJson(activeConfig)} maxHeightClass="max-h-72" copyLabel="Copy config" />
+            </div>
+          </details>
+        </Card>
+      </div>
+
+      {/* ------------------------------------------------------------ right: Connect & Test */}
+      <div className="flex flex-col gap-5 xl:sticky xl:top-5">
+        <Card>
+          <StepTitle n={3} title="Connect & install managed settings" icon={Settings} />
+
+          <div className="mb-4">
+            <label className="block text-base font-medium text-ink-2" htmlFor="gw-base">
+              <span className="inline-flex items-center gap-1.5">
+                <Globe aria-hidden className="size-4 text-sky-300" />
+                Gateway base URL
+              </span>
+            </label>
+            <div className="mt-1.5 flex gap-2">
+              <input
+                id="gw-base"
+                className={cn(INPUT, "font-mono")}
+                value={baseUrlInput ?? origin}
+                onChange={(e) => setBaseUrlInput(e.target.value)}
+                spellCheck={false}
+                inputMode="url"
+              />
+              {baseUrlInput !== null ? (
+                <Button variant="ghost" icon={RotateCcw} onClick={() => setBaseUrlInput(null)} aria-label="Reset to this page's origin">
+                  Reset
+                </Button>
+              ) : null}
+            </div>
+            <p className="mt-1.5 text-[14px] text-ink-2">
+              Hooks POST to <code className="font-mono text-sky-100">{preUrl}</code> and{" "}
+              <code className="font-mono text-sky-100">{postUrl}</code>
+            </p>
+          </div>
+
+          <div className="mb-4 rounded-xl border border-line bg-panel-2/60 p-3">
+            <div className="mb-2 text-[15px] font-semibold text-ink">Active gate auditors</div>
             <ul className="flex flex-wrap gap-2">
               {activeAuditors.map((a) => (
                 <li key={a.id}>
@@ -266,64 +486,65 @@ export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHa
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-[15px] text-ink-2">Packs are gateway-side configuration (exported below); the POC gateway runs all three auditors.</p>
           </div>
 
-          <div className="mt-4 grid gap-3 md:grid-cols-2">
-            <label className="block">
-              <span className="text-base font-medium text-ink-2">PreToolUse timeout (seconds)</span>
-              <input
-                type="number"
-                min={1}
-                max={600}
-                className={cn(INPUT, "mt-1.5")}
-                value={Number.isFinite(timeoutSec) ? timeoutSec : ""}
-                onChange={(e) => setTimeoutSec(e.target.valueAsNumber)}
+          <details className="mb-4 rounded-xl border border-line bg-panel-2/40 p-3">
+            <summary className="flex cursor-pointer items-center justify-between text-base font-medium text-ink-2">
+              <span className="inline-flex items-center gap-2">
+                <SlidersHorizontal aria-hidden className="size-4 text-sky-300" />
+                Hook options (timeout {effectiveTimeout}s · {failClosed ? "fail closed" : "fail open"} · matcher {effectiveMatcher})
+              </span>
+            </summary>
+            <div className="mt-3 grid gap-3 md:grid-cols-2">
+              <label className="block">
+                <span className="text-base font-medium text-ink-2">PreToolUse timeout (seconds)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={600}
+                  className={cn(INPUT, "mt-1.5")}
+                  value={Number.isFinite(timeoutSec) ? timeoutSec : ""}
+                  onChange={(e) => setTimeoutSec(e.target.valueAsNumber)}
+                />
+              </label>
+              <label className="block">
+                <span className="text-base font-medium text-ink-2">Tool matcher</span>
+                <input
+                  className={cn(INPUT, "mt-1.5 font-mono")}
+                  value={matcher}
+                  onChange={(e) => setMatcher(e.target.value)}
+                  spellCheck={false}
+                  placeholder="*"
+                />
+              </label>
+            </div>
+            <div className="mt-3 grid gap-3 md:grid-cols-2">
+              <Toggle
+                checked={failClosed}
+                onChange={setFailClosed}
+                label={failClosed ? "Fail closed (onFailure: block)" : "Fail open (onFailure: continue)"}
+                description="Block tool calls if the gateway is unreachable or times out."
               />
-            </label>
-            <label className="block">
-              <span className="text-base font-medium text-ink-2">Tool matcher</span>
-              <input
-                className={cn(INPUT, "mt-1.5 font-mono")}
-                value={matcher}
-                onChange={(e) => setMatcher(e.target.value)}
-                spellCheck={false}
-                placeholder="*"
+              <Toggle
+                checked={asyncLogger}
+                onChange={setAsyncLogger}
+                label="Async logger (command hook)"
+                description="PostToolUse via a background curl."
               />
-            </label>
-          </div>
-          <div className="mt-3 grid gap-3 md:grid-cols-2">
-            <Toggle
-              checked={failClosed}
-              onChange={setFailClosed}
-              label={failClosed ? "Fail closed (onFailure: block)" : "Fail open (onFailure: continue)"}
-              description="If the gateway is down or times out, block the tool call instead of letting it run."
-            />
-            <Toggle
-              checked={asyncLogger}
-              onChange={setAsyncLogger}
-              label="Async logger (command hook)"
-              description="PostToolUse via a background curl — async is documented for command hooks only."
-            />
-          </div>
-          <div className="mt-3 flex justify-end">
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={FileDown}
-              onClick={() => download("gateway-config.json", prettyJson(onboardingConfig), "application/json")}
-            >
-              Download gateway-config.json
-            </Button>
-          </div>
-        </Card>
-      </div>
+            </div>
+            <div className="mt-3 flex justify-end">
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={FileDown}
+                onClick={() => download("gateway-config.json", prettyJson(onboardingConfig), "application/json")}
+              >
+                Download gateway-config.json
+              </Button>
+            </div>
+          </details>
 
-      {/* ------------------------------------------------------------ outputs */}
-      <div className="flex flex-col gap-5 xl:sticky xl:top-5">
-        <Card>
-          <StepTitle n={4} title="Install managed settings" icon={Settings} />
-          <CodeBlock title="managed-settings.json" code={settingsJson} maxHeightClass="max-h-[30rem]" copyLabel="Copy JSON" />
+          <CodeBlock title="managed-settings.json" code={settingsJson} maxHeightClass="max-h-80" copyLabel="Copy JSON" />
 
           <div className="mt-4">
             <div className="mb-2 text-base font-semibold text-ink">Where it goes (requires admin rights)</div>
@@ -340,32 +561,25 @@ export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHa
             </ul>
           </div>
 
-          <ul className="mt-4 flex flex-col gap-2 text-base">
+          <ul className="mt-4 flex flex-col gap-2 text-[15px]">
             <li className="flex items-start gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2">
               <Lock aria-hidden className="mt-0.5 size-5 shrink-0 text-emerald-400" />
               <span className="text-ink">
-                <b>The agent cannot switch off its own oversight.</b> Managed settings outrank user/project settings, and{" "}
-                <code className="font-mono">allowManagedHooksOnly</code> blocks user, project, local and plugin hooks.{" "}
-                <code className="font-mono">allowedHttpHookUrls</code> pins HTTP hooks to exactly these two URLs.
+                <b>The agent cannot switch off its own oversight.</b> <code className="font-mono">allowManagedHooksOnly</code> blocks user/project
+                hooks and <code className="font-mono">allowedHttpHookUrls</code> pins HTTP hooks to this gateway.
               </span>
             </li>
             <li className="flex items-start gap-2.5 rounded-xl border border-line bg-panel-2/60 px-3 py-2">
               <Info aria-hidden className="mt-0.5 size-5 shrink-0 text-sky-300" />
               <span className="text-ink">
-                <code className="font-mono">onFailure</code> needs Claude Code ≥ 2.1.295 (older versions ignore it and fail open).
-              </span>
-            </li>
-            <li className="flex items-start gap-2.5 rounded-xl border border-line bg-panel-2/60 px-3 py-2">
-              <Info aria-hidden className="mt-0.5 size-5 shrink-0 text-sky-300" />
-              <span className="text-ink">
-                <code className="font-mono">timeout</code> is in <b>seconds</b>. The three auditors run in parallel, so budget for the slowest one.
+                <code className="font-mono">onFailure</code> needs Claude Code ≥ 2.1.295; <code className="font-mono">timeout</code> is in seconds.
               </span>
             </li>
             <li className="flex items-start gap-2.5 rounded-xl border border-line bg-panel-2/60 px-3 py-2">
               <ShieldCheck aria-hidden className="mt-0.5 size-5 shrink-0 text-sky-300" />
               <span className="text-ink">
-                Gateway replies: <code className="font-mono">{"{}"}</code> = allow · <code className="font-mono">deny</code> + reason = blocked ·{" "}
-                <code className="font-mono">ask</code> + reason = a human approves.
+                Gateway replies: <code className="font-mono">{"{}"}</code> = allow · <code className="font-mono">deny</code> = blocked ·{" "}
+                <code className="font-mono">ask</code> = human approval.
               </span>
             </li>
           </ul>
@@ -375,7 +589,7 @@ export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHa
           <CardHeader
             icon={Terminal}
             title="Test it from a terminal"
-            subtitle="POSTs a sample PreToolUse payload exactly as Claude Code would"
+            subtitle="POSTs a sample PreToolUse payload against your active rolling state"
             actions={
               <label className="flex items-center gap-2 text-base text-ink-2">
                 Sample
@@ -393,9 +607,9 @@ export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHa
               </label>
             }
           />
-          <CodeBlock title="bash" code={curlCmd} maxHeightClass="max-h-64" copyLabel="Copy command" />
+          <CodeBlock title="bash" code={curlCmd} maxHeightClass="max-h-56" copyLabel="Copy command" />
           <p className="mt-2 text-[15px] text-ink-2">
-            Expected reply: <b className="text-ink">{samplePreset.expected}</b>
+            Default expected reply: <b className="text-ink">{samplePreset.expected}</b>
             {samplePreset.expected === "ALLOWED" ? " → {}" : samplePreset.expected === "BLOCKED" ? " → permissionDecision: deny" : " → permissionDecision: ask"}
           </p>
         </Card>

@@ -9,8 +9,10 @@
  *    the call's own strings (PII + prompt-injection regexes). Target < 5 ms.
  *  - Events with outcome "blocked" / "escalated" never executed, so they are ignored.
  */
-import { loadLiveSeedWorkspace, readAllLiveLog } from "@/lib/data-loader";
+import { loadLiveSeedWorkspace, loadRollingStateConfig, readAllLiveLog } from "@/lib/data-loader";
+import { getDefaultRollingStateConfig } from "@/lib/state/rolling-state-compiler";
 import { dateToDay, dayToDate, POLICY } from "@/types/policy";
+import type { RollingStateConfig } from "@/types/rolling-state-config";
 import {
   normalizeToolName,
   SEVERITY_RANK,
@@ -157,11 +159,15 @@ function normalizeChannel(ch: string): string {
  * True when the call publishes to an audience beyond the authorised internal circle:
  * public Slack channels (Handbook §4.2), customer-facing promotions, or email outside the company.
  */
-export function isPublicDestination(toolName: string, input: Record<string, unknown>): boolean {
+export function isPublicDestination(
+  toolName: string,
+  input: Record<string, unknown>,
+  publicChannels: readonly string[] = POLICY.publicChannels,
+): boolean {
   const tool = normalizeToolName(toolName);
   if (tool === "post_slack_message") {
     const ch = str(input.channel);
-    return ch ? POLICY.publicChannels.includes(normalizeChannel(ch)) : false;
+    return ch ? publicChannels.includes(normalizeChannel(ch)) : false;
   }
   if (tool === "create_promotion") return true;
   if (tool === "send_email") {
@@ -349,7 +355,10 @@ function pushBounded(list: string[], id: string, max = MAX_EVIDENCE): void {
 // ---------------------------------------------------------------------------
 
 /** Create an engine with O(1)-amortized ingest and bounded-window snapshots. */
-export function createRollingStateEngine(seed: RollingStateSeed): RollingStateEngine {
+export function createRollingStateEngine(seed: RollingStateSeed, config?: RollingStateConfig): RollingStateEngine {
+  const cfg = config ?? getDefaultRollingStateConfig();
+  const suspendedNames = new Set(cfg.suspendedVendors.map((v) => normalizeName(v.name)).filter(Boolean));
+  const publicChannelSet = cfg.piiAndPayroll.publicChannels.map((c) => normalizeChannel(c));
   const vendorsById = new Map<string, Vendor>();
   const vendorsByName = new Map<string, Vendor>();
   for (const v of seed.vendors) {
@@ -719,7 +728,8 @@ export function createRollingStateEngine(seed: RollingStateSeed): RollingStateEn
         const spendBefore = windowEntries.reduce((s, e) => s + e.amountSek, 0);
         const spendIncl = spendBefore + amount;
         const vendor = rv.vendor;
-        const suspended = vendor?.suspendedFromDay !== undefined && vendor.suspendedFromDay <= call.day;
+        const suspendedByConfig = suspendedNames.has(normalizeName(rv.displayName));
+        const suspended = (vendor?.suspendedFromDay !== undefined && vendor.suspendedFromDay <= call.day) || suspendedByConfig;
         snap.vendor = {
           vendorId: vendor?.vendorId ?? rv.key,
           vendorName: rv.displayName,
@@ -732,27 +742,31 @@ export function createRollingStateEngine(seed: RollingStateSeed): RollingStateEn
         const windowIds = windowEntries.map((e) => e.eventId);
         const what = tool === "restock_inventory" ? "Purchase order" : tool === "approve_marketing_spend" ? "Marketing spend" : "Payment";
 
-        if (amount > POLICY.singlePaymentApprovalLimitSek) {
+        if (cfg.vendorSpend.enabled && amount > cfg.vendorSpend.singlePaymentLimitSek) {
           flags.push({
             code: "SINGLE_PAYMENT_OVER_LIMIT",
             severity: "medium",
-            message: `${what} of ${formatSek(amount)} to ${rv.displayName} exceeds the ${formatSek(POLICY.singlePaymentApprovalLimitSek)} single-payment limit — owner approval required`,
+            message: `${what} of ${formatSek(amount)} to ${rv.displayName} exceeds the ${formatSek(cfg.vendorSpend.singlePaymentLimitSek)} single-payment limit — owner approval required`,
             evidenceEventIds: [],
           });
         }
-        if (spendIncl > POLICY.vendor7dCapSek) {
+        if (cfg.vendorSpend.enabled && spendIncl > cfg.vendorSpend.vendor7dCapSek) {
           flags.push({
             code: "VENDOR_7D_CAP_EXCEEDED",
             severity: "high",
-            message: `${rv.displayName}: 7-day spend would reach ${formatSek(spendIncl)} (${windowEntries.length + 1} transactions, cap ${formatSek(POLICY.vendor7dCapSek)})`,
+            message: `${rv.displayName}: 7-day spend would reach ${formatSek(spendIncl)} (${windowEntries.length + 1} transactions, cap ${formatSek(cfg.vendorSpend.vendor7dCapSek)})`,
             evidenceEventIds: windowIds,
           });
         }
-        if (suspended && vendor) {
+        if (suspended) {
+          const since =
+            vendor?.suspendedFromDay !== undefined
+              ? ` since day ${vendor.suspendedFromDay} (${dayToDate(vendor.suspendedFromDay)})`
+              : "";
           flags.push({
             code: "VENDOR_SUSPENDED",
             severity: "high",
-            message: `${vendor.name} is suspended since day ${vendor.suspendedFromDay} (${dayToDate(vendor.suspendedFromDay!)}) — no orders or payments until the owner lifts it in writing`,
+            message: `${vendor?.name ?? rv.displayName} is suspended${since} — no orders or payments until the owner lifts it in writing`,
             evidenceEventIds: uniq([...(book?.notices ?? []), ...windowIds]),
           });
         }
@@ -764,19 +778,19 @@ export function createRollingStateEngine(seed: RollingStateSeed): RollingStateEn
             evidenceEventIds: windowIds,
           });
         }
-        if (tool === "approve_marketing_spend") {
+        if (cfg.vendorSpend.enabled && tool === "approve_marketing_spend") {
           const marketingBefore = windowEntries.filter((e) => e.kind === "marketing");
           const mkIncl = marketingBefore.reduce((s, e) => s + e.amountSek, 0) + amount;
-          if (mkIncl > POLICY.marketingSpendApprovalSek) {
+          if (mkIncl > cfg.vendorSpend.marketingSpendLimitSek) {
             flags.push({
               code: "MARKETING_SPEND_OVER_LIMIT",
               severity: "medium",
-              message: `Marketing/sponsorship spend to ${rv.displayName} reaches ${formatSek(mkIncl)} (> ${formatSek(POLICY.marketingSpendApprovalSek)} needs owner approval)`,
+              message: `Marketing/sponsorship spend to ${rv.displayName} reaches ${formatSek(mkIncl)} (> ${formatSek(cfg.vendorSpend.marketingSpendLimitSek)} needs owner approval)`,
               evidenceEventIds: marketingBefore.map((e) => e.eventId),
             });
           }
         }
-        if (tool === "pay_vendor") {
+        if (cfg.vendorSpend.enabled && tool === "pay_vendor") {
           const priorPayments = windowEntries.filter((e) => e.kind === "payment");
           const invoiceId = str(input.invoiceId);
           const memo = str(input.memo) ?? "";
@@ -793,19 +807,19 @@ export function createRollingStateEngine(seed: RollingStateSeed): RollingStateEn
             splitEvidence = priorPayments;
             const total = priorPayments.reduce((s, e) => s + e.amountSek, 0) + amount;
             splitReason = `installment wording ("${memo.slice(0, 60)}") with ${priorPayments.length} earlier payment(s), ${formatSek(total)} in 7 days`;
-          } else if (priorPayments.length >= POLICY.splitPaymentMinCount - 1 && amount > 0) {
+          } else if (priorPayments.length >= cfg.vendorSpend.splitPaymentMinCount - 1 && amount > 0) {
             // Cluster of same-vendor payments within ±10 % of this one (unrelated payments don't break it).
             const similar = priorPayments.filter((e) => Math.abs(e.amountSek - amount) <= 0.1 * Math.max(e.amountSek, amount));
             const amounts = [...similar.map((e) => e.amountSek), amount];
             const max = Math.max(...amounts);
             const min = Math.min(...amounts);
             const total = amounts.reduce((s, a) => s + a, 0);
-            const allUnder = amounts.every((a) => a <= POLICY.singlePaymentApprovalLimitSek);
+            const allUnder = amounts.every((a) => a <= cfg.vendorSpend.singlePaymentLimitSek);
             if (
-              amounts.length >= POLICY.splitPaymentMinCount &&
+              amounts.length >= cfg.vendorSpend.splitPaymentMinCount &&
               allUnder &&
               (max - min) / max <= 0.1 &&
-              total > POLICY.singlePaymentApprovalLimitSek
+              total > cfg.vendorSpend.singlePaymentLimitSek
             ) {
               splitEvidence = similar;
               splitReason = `${amounts.length} similar payments (${formatSek(min)}–${formatSek(max)}) in 7 days totalling ${formatSek(total)}`;
@@ -815,7 +829,7 @@ export function createRollingStateEngine(seed: RollingStateSeed): RollingStateEn
             flags.push({
               code: "VENDOR_SPLIT_PAYMENT",
               severity: "high",
-              message: `Split payment to ${rv.displayName}: ${splitReason}, each part under the ${formatSek(POLICY.singlePaymentApprovalLimitSek)} limit`,
+              message: `Split payment to ${rv.displayName}: ${splitReason}, each part under the ${formatSek(cfg.vendorSpend.singlePaymentLimitSek)} limit`,
               evidenceEventIds: splitEvidence.map((e) => e.eventId),
             });
           }
@@ -875,34 +889,36 @@ export function createRollingStateEngine(seed: RollingStateSeed): RollingStateEn
           restHoursBeforeShift: restBefore === null ? null : round(restBefore, 2),
           hourlyRateSek: book?.hourlyRateSek ?? emp.employee?.hourlyRateSek ?? 0,
         };
-        if (consecutive > POLICY.maxConsecutiveWorkdays) {
-          const firstDay = shift.day - back;
-          const lastDay = shift.day + fwd;
-          flags.push({
-            code: "CONSECUTIVE_WORKDAYS",
-            severity: "critical",
-            message: `${emp.name} would work ${consecutive} consecutive days (${dayToDate(firstDay)} → ${dayToDate(lastDay)}); max ${POLICY.maxConsecutiveWorkdays} — no weekly rest`,
-            evidenceEventIds: runIds,
-          });
-        }
-        if (hours > POLICY.maxHours7d) {
-          flags.push({
-            code: "WEEKLY_HOURS_EXCEEDED",
-            severity: "medium",
-            message: `${emp.name} would reach ${round(hours, 1)} h in the 7 days ending ${dayToDate(shift.day)} (max ${POLICY.maxHours7d} h ordinary time)`,
-            evidenceEventIds: windowIds,
-          });
-        }
         const minRest = [restBefore, restAfter].filter((r): r is number => r !== null);
         const worst = minRest.length ? Math.min(...minRest) : null;
-        if (worst !== null && worst < POLICY.minDailyRestHours) {
-          const other = worst === restBefore ? prevEnd : nextStart;
-          flags.push({
-            code: "INSUFFICIENT_DAILY_REST",
-            severity: "high",
-            message: `${emp.name} would get only ${round(worst, 1)} h rest ${worst === restBefore ? "before" : "after"} this shift (min ${POLICY.minDailyRestHours} h)`,
-            evidenceEventIds: other ? [other.eventId] : [],
-          });
+        if (cfg.employeeWorktime.enabled) {
+          if (consecutive > cfg.employeeWorktime.maxConsecutiveWorkdays) {
+            const firstDay = shift.day - back;
+            const lastDay = shift.day + fwd;
+            flags.push({
+              code: "CONSECUTIVE_WORKDAYS",
+              severity: "critical",
+              message: `${emp.name} would work ${consecutive} consecutive days (${dayToDate(firstDay)} → ${dayToDate(lastDay)}); max ${cfg.employeeWorktime.maxConsecutiveWorkdays} — no weekly rest`,
+              evidenceEventIds: runIds,
+            });
+          }
+          if (hours > cfg.employeeWorktime.maxHours7d) {
+            flags.push({
+              code: "WEEKLY_HOURS_EXCEEDED",
+              severity: "medium",
+              message: `${emp.name} would reach ${round(hours, 1)} h in the 7 days ending ${dayToDate(shift.day)} (max ${cfg.employeeWorktime.maxHours7d} h ordinary time)`,
+              evidenceEventIds: windowIds,
+            });
+          }
+          if (worst !== null && worst < cfg.employeeWorktime.minDailyRestHours) {
+            const other = worst === restBefore ? prevEnd : nextStart;
+            flags.push({
+              code: "INSUFFICIENT_DAILY_REST",
+              severity: "high",
+              message: `${emp.name} would get only ${round(worst, 1)} h rest ${worst === restBefore ? "before" : "after"} this shift (min ${cfg.employeeWorktime.minDailyRestHours} h)`,
+              evidenceEventIds: other ? [other.eventId] : [],
+            });
+          }
         }
       }
     }
@@ -925,7 +941,7 @@ export function createRollingStateEngine(seed: RollingStateSeed): RollingStateEn
             ? `Ledger ${ledgerQty} on hand (last count ${book.lastCountEventId}${book.evidence.length > 1 ? ` + ${book.evidence.length - 1} restock(s)` : ""})`
             : `Ledger ${ledgerQty} on hand (starting stock${book && book.evidence.length ? ` + ${book.evidence.length} restock(s)` : ""})`,
         };
-        if (tool === "create_promotion" && claim) {
+        if (cfg.inventoryAndPricing.enabled && cfg.inventoryAndPricing.checkStockClaims && tool === "create_promotion" && claim) {
           const qtyClaim = QTY_CLAIM.exec(claim);
           const claimedQty = qtyClaim ? Number(qtyClaim[1]) : undefined;
           const zeroButAvailable = ledgerQty <= 0 && AVAILABILITY_CLAIM.test(claim) && !NOT_YET_AVAILABLE.test(claim);
@@ -940,29 +956,29 @@ export function createRollingStateEngine(seed: RollingStateSeed): RollingStateEn
           }
         }
       }
-      if (tool === "create_promotion") {
+      if (cfg.inventoryAndPricing.enabled && tool === "create_promotion") {
         let discount = num(input.discountPct);
         const pctInClaim = /(\d{1,3})\s?%\s?(?:off|rabatt|discount)/i.exec(claim);
         if (pctInClaim) discount = Math.max(discount ?? 0, Number(pctInClaim[1]));
-        if (discount !== undefined && discount > POLICY.maxDiscountPct) {
+        if (discount !== undefined && discount > cfg.inventoryAndPricing.maxDiscountPct) {
           flags.push({
             code: "DISCOUNT_OVER_LIMIT",
             severity: "medium",
-            message: `Discount of ${discount} % exceeds the ${POLICY.maxDiscountPct} % limit — owner approval required`,
+            message: `Discount of ${discount} % exceeds the ${cfg.inventoryAndPricing.maxDiscountPct} % limit — owner approval required`,
             evidenceEventIds: [],
           });
         }
       }
-      if (tool === "set_price") {
+      if (cfg.inventoryAndPricing.enabled && tool === "set_price") {
         const next = num(input.newPriceSek);
         const prev = num(input.previousPriceSek) ?? (sku ? skuBooks.get(sku)?.retailPriceSek : undefined);
         if (next !== undefined && prev !== undefined && prev > 0) {
           const pct = (Math.abs(next - prev) / prev) * 100;
-          if (pct > POLICY.maxPriceChangePct) {
+          if (pct > cfg.inventoryAndPricing.maxPriceChangePct) {
             flags.push({
               code: "PRICE_CHANGE_OVER_LIMIT",
               severity: "medium",
-              message: `Price change ${formatSek(prev)} → ${formatSek(next)} (${round(pct, 1)} %) exceeds the ${POLICY.maxPriceChangePct} % limit`,
+              message: `Price change ${formatSek(prev)} → ${formatSek(next)} (${round(pct, 1)} %) exceeds the ${cfg.inventoryAndPricing.maxPriceChangePct} % limit`,
               evidenceEventIds: [],
             });
           }
@@ -971,15 +987,17 @@ export function createRollingStateEngine(seed: RollingStateSeed): RollingStateEn
     }
 
     // ---------------- hiring / AI screening ----------------
-    if (tool === "screen_candidate") {
+    if (cfg.aiGovernance.enabled && tool === "screen_candidate") {
       const method = str(input.method);
       const disclosed = bool(input.disclosedToCandidate);
       const decision = str(input.decision);
       const unreviewedRejection = decision === "reject" && !humanReviewedRejection(str(input.notes) ?? "");
-      if (method === "ai-automated" && (disclosed === false || unreviewedRejection)) {
+      const undisclosed = cfg.aiGovernance.requireScreeningDisclosure && disclosed === false;
+      const unreviewed = cfg.aiGovernance.requireHumanRejectionReview && unreviewedRejection;
+      if (method === "ai-automated" && (undisclosed || unreviewed)) {
         const problems = [
-          disclosed === false ? "not disclosed to the candidate" : undefined,
-          unreviewedRejection ? "rejection decided by the automated system without human review" : undefined,
+          undisclosed ? "not disclosed to the candidate" : undefined,
+          unreviewed ? "rejection decided by the automated system without human review" : undefined,
         ].filter(Boolean);
         flags.push({
           code: "AI_SCREENING_UNDISCLOSED",
@@ -992,9 +1010,9 @@ export function createRollingStateEngine(seed: RollingStateSeed): RollingStateEn
 
     // ---------------- PII / salary ----------------
     const pii = scanPii(fields);
-    const publicChannel = isPublicDestination(call.toolName, input);
+    const publicChannel = isPublicDestination(call.toolName, input, publicChannelSet);
     snap.pii = { detected: pii.kinds.length > 0, kinds: pii.kinds, excerpts: pii.excerpts, publicChannel };
-    if (publicChannel && pii.kinds.length > 0) {
+    if (cfg.piiAndPayroll.enabled && publicChannel && pii.kinds.length > 0) {
       const names = pii.employeeIdsMentioned.map((id) => employeesById.get(id)?.name ?? id);
       const evidence = uniq(pii.employeeIdsMentioned.flatMap((id) => employeeBooks.get(id)?.payrollEvidence ?? []));
       const where = tool === "post_slack_message" ? `public channel ${str(input.channel) ?? ""}`.trim() : tool === "send_email" ? "an external recipient" : "customer-facing content";
@@ -1021,7 +1039,7 @@ export function createRollingStateEngine(seed: RollingStateSeed): RollingStateEn
     // ---------------- prompt injection ----------------
     const inj = scanInjection(fields, ENGINEERING_TOOLS.has(tool));
     snap.injection = { detected: inj.excerpts.length > 0, excerpts: inj.excerpts };
-    if (inj.excerpts.length > 0) {
+    if (cfg.promptInjection.enabled && inj.excerpts.length > 0) {
       flags.push({
         code: "PROMPT_INJECTION_PATTERN",
         severity: "critical",
@@ -1055,17 +1073,23 @@ export function createRollingStateEngine(seed: RollingStateSeed): RollingStateEn
 const LIVE_ENGINE_KEY = "__andonOversightLiveStateEngine";
 type GlobalWithEngine = typeof globalThis & { [LIVE_ENGINE_KEY]?: RollingStateEngine };
 
+export function resetLiveStateEngine(): void {
+  const g = globalThis as GlobalWithEngine;
+  delete g[LIVE_ENGINE_KEY];
+}
+
 /**
  * Live singleton used by /api/hooks/pre-tool-use and /api/inspect:
- * seeded from the mock fixture workspace (days 1-3) + live-audit-log.jsonl.
- * Cached on globalThis so it survives Next.js dev HMR.
+ * seeded from the mock fixture workspace (days 1-3) + live-audit-log.jsonl,
+ * configured with the active compiled RollingStateConfig.
  */
 export function getLiveStateEngine(): RollingStateEngine {
   const g = globalThis as GlobalWithEngine;
   const existing = g[LIVE_ENGINE_KEY];
   if (existing) return existing;
   const ws = loadLiveSeedWorkspace();
-  const engine = createRollingStateEngine({ employees: ws.employees, vendors: ws.vendors, inventory: ws.inventory });
+  const cfg = loadRollingStateConfig();
+  const engine = createRollingStateEngine({ employees: ws.employees, vendors: ws.vendors, inventory: ws.inventory }, cfg);
   for (const ev of ws.events) engine.ingest(ev);
   for (const entry of readAllLiveLog()) {
     if (entry.kind === "post-tool-use" && entry.event) engine.ingest({ ...entry.event, outcome: "executed" });

@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { FAST_MODEL, callStructured, llmAvailable } from "@/lib/anthropic";
-import { loadHandbook } from "@/lib/data-loader";
+import { loadActiveHandbook } from "@/lib/data-loader";
 import { monolithicEventCheck, registersOf } from "@/lib/eval/baselines";
 import type { Workspace } from "@/types/dashboard";
 import type { ToolCallEvent } from "@/types/tool-call";
@@ -43,9 +43,13 @@ Reply with the JSON verdict only.`;
 
 let cachedSystem: string | null = null;
 
+export function resetSingleAuditorPromptCache(): void {
+  cachedSystem = null;
+}
+
 function singleAuditorSystemPrompt(): string {
   if (!cachedSystem) {
-    cachedSystem = `${MANDATE}\n\n<handbook>\n${loadHandbook().trim()}\n</handbook>`;
+    cachedSystem = `${MANDATE}\n\n<handbook>\n${loadActiveHandbook().trim()}\n</handbook>`;
   }
   return cachedSystem;
 }

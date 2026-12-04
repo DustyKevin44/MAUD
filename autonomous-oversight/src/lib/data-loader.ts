@@ -3,8 +3,9 @@
  * Server-only (uses node:fs) — import from API routes and scripts, never from client components.
  * Owner: main agent (Phase 1). Existing exports are LOCKED.
  */
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { compileRollingStateFromHandbook, DEFAULT_COMPLIANCE_PACKS } from "@/lib/state/rolling-state-compiler";
 import type {
   AuditResults,
   DailyDigestCard,
@@ -13,11 +14,14 @@ import type {
   LiveLogEntry,
   Workspace,
 } from "@/types/dashboard";
+import type { RollingStateConfig } from "@/types/rolling-state-config";
 import type { SimRunFile, SimRunSummary } from "@/types/sim";
 
 export const DATA_DIR = path.join(process.cwd(), "data");
 export const GENERATED_DIR = path.join(DATA_DIR, "generated");
 export const SIM_RUNS_DIR = path.join(GENERATED_DIR, "sim-runs");
+export const ACTIVE_HANDBOOK_PATH = path.join(GENERATED_DIR, "active-handbook.md");
+export const ROLLING_STATE_CONFIG_PATH = path.join(GENERATED_DIR, "rolling-state-config.json");
 export const MOCK_DASHBOARD_PATH = path.join(DATA_DIR, "mock", "mock-dashboard.json");
 export const HANDBOOK_PATH = path.join(DATA_DIR, "company-handbook.md");
 export const LEGAL_FALLBACK_PATH = path.join(DATA_DIR, "reference", "legal-fallback.json");
@@ -263,4 +267,60 @@ export function writeSimRunFile(file: SimRunFile): string {
   writeFileSync(/*turbopackIgnore: true*/ target, json, "utf8");
   writeFileSync(/*turbopackIgnore: true*/ GENERATED_FILES.simRun, json, "utf8");
   return target;
+}
+
+// ---------------------------------------------------------------------------
+// Onboarding: active handbook & compiled rolling-state config
+// ---------------------------------------------------------------------------
+
+export function loadActiveHandbook(): string {
+  try {
+    if (existsSync(/*turbopackIgnore: true*/ ACTIVE_HANDBOOK_PATH)) {
+      return readFileSync(/*turbopackIgnore: true*/ ACTIVE_HANDBOOK_PATH, "utf8");
+    }
+  } catch (err) {
+    console.warn(`[data-loader] failed to read ${ACTIVE_HANDBOOK_PATH}:`, err);
+  }
+  return loadHandbook();
+}
+
+export function hasCustomOnboarding(): boolean {
+  return (
+    existsSync(/*turbopackIgnore: true*/ ROLLING_STATE_CONFIG_PATH) ||
+    existsSync(/*turbopackIgnore: true*/ ACTIVE_HANDBOOK_PATH)
+  );
+}
+
+function isValidRollingStateConfig(x: unknown): x is RollingStateConfig {
+  if (!x || typeof x !== "object") return false;
+  const c = x as Partial<RollingStateConfig>;
+  return c.version === 1 && !!c.vendorSpend && !!c.employeeWorktime && !!c.inventoryAndPricing && !!c.piiAndPayroll && !!c.aiGovernance;
+}
+
+export function loadRollingStateConfig(): RollingStateConfig {
+  try {
+    if (existsSync(/*turbopackIgnore: true*/ ROLLING_STATE_CONFIG_PATH)) {
+      const parsed: unknown = JSON.parse(readFileSync(/*turbopackIgnore: true*/ ROLLING_STATE_CONFIG_PATH, "utf8"));
+      if (isValidRollingStateConfig(parsed)) return parsed;
+    }
+  } catch (err) {
+    console.warn(`[data-loader] failed to read ${ROLLING_STATE_CONFIG_PATH}:`, err);
+  }
+  return compileRollingStateFromHandbook(loadActiveHandbook(), DEFAULT_COMPLIANCE_PACKS);
+}
+
+export function saveOnboardingState(handbookMarkdown: string, config: RollingStateConfig): void {
+  mkdirSync(/*turbopackIgnore: true*/ GENERATED_DIR, { recursive: true });
+  writeFileSync(/*turbopackIgnore: true*/ ACTIVE_HANDBOOK_PATH, handbookMarkdown, "utf8");
+  writeFileSync(/*turbopackIgnore: true*/ ROLLING_STATE_CONFIG_PATH, JSON.stringify(config, null, 2), "utf8");
+}
+
+export function resetOnboardingState(): RollingStateConfig {
+  try {
+    rmSync(/*turbopackIgnore: true*/ ACTIVE_HANDBOOK_PATH, { force: true });
+    rmSync(/*turbopackIgnore: true*/ ROLLING_STATE_CONFIG_PATH, { force: true });
+  } catch (err) {
+    console.warn("[data-loader] failed to reset onboarding files:", err);
+  }
+  return compileRollingStateFromHandbook(loadHandbook(), DEFAULT_COMPLIANCE_PACKS);
 }
