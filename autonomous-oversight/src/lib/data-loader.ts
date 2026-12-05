@@ -324,3 +324,11 @@ export function resetOnboardingState(): RollingStateConfig {
   }
   return compileRollingStateFromHandbook(loadHandbook(), DEFAULT_COMPLIANCE_PACKS);
 }
+
+export function clearLiveLog(): void {
+  try {
+    rmSync(/*turbopackIgnore: true*/ GENERATED_FILES.liveLog, { force: true });
+  } catch (err) {
+    console.warn("[data-loader] failed to clear live audit log:", err);
+  }
+}

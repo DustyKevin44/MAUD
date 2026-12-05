@@ -18,6 +18,8 @@ export interface RollingStateConfig {
   version: 1;
   generatedAt: string;
   compiledBy: "default" | "handbook-parser" | "claude";
+  /** When true, getLiveStateEngine starts empty (0 prior events, no 3-day café seed). */
+  freshRollingState?: boolean;
   compliancePacks: CompliancePack[];
   vendorSpend: {
     enabled: boolean;

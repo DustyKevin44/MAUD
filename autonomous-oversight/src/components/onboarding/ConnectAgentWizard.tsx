@@ -93,12 +93,21 @@ type OnboardingPayload = {
   handbook: string;
   defaultHandbook?: string;
   isCustom: boolean;
+  rollingStateSize?: number;
   usedLlm?: boolean;
   note?: string;
   error?: string;
 };
 
-export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHandbook: string; companyName?: string }) {
+export function ConnectAgentWizard({
+  initialHandbook,
+  companyName,
+  onApplied,
+}: {
+  initialHandbook: string;
+  companyName?: string;
+  onApplied?: () => void;
+}) {
   // window.location.origin without a hydration mismatch: server snapshot first, client snapshot after hydrate.
   const origin = useSyncExternalStore(noopSubscribe, () => window.location.origin, () => FALLBACK_ORIGIN);
   const [heuristicOnly] = useSetting("heuristicOnly");
@@ -108,7 +117,9 @@ export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHa
   const [packs, setPacks] = useState<CompliancePack[]>(DEFAULT_COMPLIANCE_PACKS);
   const [claudeDraftConfig, setClaudeDraftConfig] = useState<RollingStateConfig | null>(null);
   const [appliedState, setAppliedState] = useState<{ handbook: string; packsKey: string; isCustom: boolean } | null>(null);
-  const [busyAction, setBusyAction] = useState<"compile" | "apply" | "reset" | null>(null);
+  const [rollingStateSize, setRollingStateSize] = useState<number | null>(null);
+  const [freshMode, setFreshMode] = useState(false);
+  const [busyAction, setBusyAction] = useState<"compile" | "apply-clear" | "apply-keep" | "reset" | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -132,6 +143,8 @@ export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHa
           packsKey: [...data.config.compliancePacks].sort().join(","),
           isCustom: data.isCustom,
         });
+        if (typeof data.rollingStateSize === "number") setRollingStateSize(data.rollingStateSize);
+        setFreshMode(data.config.freshRollingState === true);
       })
       .catch(() => {
         /* stay on initialHandbook if offline */
@@ -222,40 +235,62 @@ export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHa
     setStatusNote(null);
   }
 
-  async function callOnboarding(action: "compile" | "apply" | "reset", useLlm = false) {
-    setBusyAction(action);
+  async function callOnboarding(
+    action: "compile" | "apply" | "reset",
+    opts: { useLlm?: boolean; clearRollingState?: boolean } = {},
+  ) {
+    const busyKey = action === "apply" ? (opts.clearRollingState ? "apply-clear" : "apply-keep") : action;
+    setBusyAction(busyKey);
     setErrorMsg(null);
     setStatusNote(null);
     try {
       const res = await fetch("/api/onboarding", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action, handbookMarkdown: handbook, compliancePacks: packs, useLlm }),
+        body: JSON.stringify({
+          action,
+          handbookMarkdown: handbook,
+          compliancePacks: packs,
+          useLlm: opts.useLlm === true,
+          clearRollingState: opts.clearRollingState === true,
+          compiledConfig: action === "apply" && claudeDraftConfig ? claudeDraftConfig : undefined,
+        }),
       });
       const body = (await res.json()) as OnboardingPayload;
       if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
+      if (typeof body.rollingStateSize === "number") setRollingStateSize(body.rollingStateSize);
       if (action === "reset") {
         setHandbook(body.handbook);
         setPacks(body.config.compliancePacks);
         setClaudeDraftConfig(null);
+        setFreshMode(false);
         setAppliedState({
           handbook: body.handbook,
           packsKey: [...body.config.compliancePacks].sort().join(","),
           isCustom: false,
         });
-        setStatusNote("Reset to default handbook and regulatory packs on the live gateway.");
+        setStatusNote("Reset to default handbook, regulatory packs, and 3-day demo rolling state.");
+        onApplied?.();
       } else if (action === "compile") {
         setClaudeDraftConfig(body.config);
         setStatusNote(
-          body.note ?? (body.usedLlm ? "Compiled rolling-state thresholds with Claude — click Apply to activate on the live gateway." : "Compiled from handbook."),
+          body.note ?? (body.usedLlm ? "Compiled rolling-state thresholds with Claude — activate below to apply on the live gateway." : "Compiled from handbook."),
         );
       } else {
+        const cleared = opts.clearRollingState === true;
+        setFreshMode(cleared);
         setAppliedState({
           handbook,
           packsKey: [...body.config.compliancePacks].sort().join(","),
           isCustom: true,
         });
-        setStatusNote(body.note ?? "Applied handbook & compiled rolling state to the live gateway.");
+        setStatusNote(
+          body.note ??
+            (cleared
+              ? "Activated handbook & cleared all previous rolling state (0 prior events on live gateway)."
+              : "Applied handbook & compiled rolling state (existing rolling state kept)."),
+        );
+        onApplied?.();
       }
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : String(e));
@@ -329,6 +364,15 @@ export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHa
               <Button size="sm" variant="secondary" icon={Download} onClick={() => download("company-handbook.md", handbook, "text/markdown;charset=utf-8")}>
                 Download .md
               </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                icon={busyAction === "apply-clear" ? LoaderCircle : CheckCircle2}
+                disabled={busyAction !== null}
+                onClick={() => void callOnboarding("apply", { clearRollingState: true })}
+              >
+                {busyAction === "apply-clear" ? "Activating…" : "Activate handbook & clear rolling state"}
+              </Button>
             </div>
           </div>
         </Card>
@@ -339,15 +383,22 @@ export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHa
             title="2. Auto-generated Rolling State"
             subtitle="Compiled from the handbook + enabled statutory floors (always keeps employee worktime & legal minimums active)"
             actions={
-              hasUnsavedChanges ? (
-                <Badge tone="escalate" size="sm">
-                  Unsaved changes
-                </Badge>
-              ) : (
-                <Badge tone="allow" icon={CheckCircle2} size="sm">
-                  Active on gateway
-                </Badge>
-              )
+              <div className="flex flex-wrap items-center gap-2">
+                {rollingStateSize !== null ? (
+                  <Badge tone={freshMode && rollingStateSize === 0 ? "accent" : "neutral"} size="sm">
+                    Rolling state: {rollingStateSize} events{freshMode ? " (fresh)" : ""}
+                  </Badge>
+                ) : null}
+                {hasUnsavedChanges ? (
+                  <Badge tone="escalate" size="sm">
+                    Unsaved changes
+                  </Badge>
+                ) : (
+                  <Badge tone="allow" icon={CheckCircle2} size="sm">
+                    Active on gateway
+                  </Badge>
+                )}
+              </div>
             }
           />
 
@@ -381,18 +432,26 @@ export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHa
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
             <Button
               variant="primary"
-              icon={busyAction === "apply" ? LoaderCircle : CheckCircle2}
+              icon={busyAction === "apply-clear" ? LoaderCircle : CheckCircle2}
               disabled={busyAction !== null}
-              onClick={() => void callOnboarding("apply", false)}
+              onClick={() => void callOnboarding("apply", { clearRollingState: true })}
             >
-              {busyAction === "apply" ? "Applying…" : "Apply to Live Gateway"}
+              {busyAction === "apply-clear" ? "Activating…" : "Activate handbook & clear rolling state"}
+            </Button>
+            <Button
+              variant="secondary"
+              icon={busyAction === "apply-keep" ? LoaderCircle : CheckCircle2}
+              disabled={busyAction !== null}
+              onClick={() => void callOnboarding("apply", { clearRollingState: false })}
+            >
+              {busyAction === "apply-keep" ? "Applying…" : "Apply (keep existing rolling state)"}
             </Button>
             <Button
               variant="secondary"
               icon={busyAction === "compile" ? LoaderCircle : Sparkles}
               disabled={busyAction !== null || heuristicOnly}
               title={heuristicOnly ? "Turn off Heuristic model in the footer to extract with Claude" : "Use Claude to extract rules from free-form handbook prose"}
-              onClick={() => void callOnboarding("compile", true)}
+              onClick={() => void callOnboarding("compile", { useLlm: true })}
             >
               {busyAction === "compile" ? "Extracting…" : "Extract with Claude"}
             </Button>
@@ -401,7 +460,7 @@ export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHa
                 variant="ghost"
                 icon={RotateCcw}
                 disabled={busyAction !== null}
-                onClick={() => void callOnboarding("reset", false)}
+                onClick={() => void callOnboarding("reset")}
               >
                 Reset to default
               </Button>

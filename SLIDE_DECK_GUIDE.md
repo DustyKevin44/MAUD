@@ -68,7 +68,6 @@
 
 **Slide Copy:**
 - **Who benefits:** SMEs running autonomous ops/dev agents (**95%+ less log review** while keeping human command), employees/candidates protected from unlawful shifts or automated rejections, and compliance teams ahead of the **Aug 2026 EU AI Act** deadline.
-- **Why MAUD wins where others don't:** Non-bypassable managed hooks (`allowManagedHooksOnly`), non-dilutive domain isolation, and non-weakening legal floors + rolling state.
 - **Feasible business model:** Open-core developer wedge (Claude Code / MCP hooks) → B2B SaaS / self-hosted gateway priced per audited call or agent seat, with certified Nordic/EU compliance packs.
 - **Next steps after Fixathon:**
   1. Interactive Slack/web owner sign-off flow for `"ask"` escalations.

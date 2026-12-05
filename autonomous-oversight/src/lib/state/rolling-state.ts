@@ -1087,10 +1087,15 @@ export function getLiveStateEngine(): RollingStateEngine {
   const g = globalThis as GlobalWithEngine;
   const existing = g[LIVE_ENGINE_KEY];
   if (existing) return existing;
-  const ws = loadLiveSeedWorkspace();
   const cfg = loadRollingStateConfig();
-  const engine = createRollingStateEngine({ employees: ws.employees, vendors: ws.vendors, inventory: ws.inventory }, cfg);
-  for (const ev of ws.events) engine.ingest(ev);
+  const engine = cfg.freshRollingState
+    ? createRollingStateEngine({ employees: [], vendors: [], inventory: [] }, cfg)
+    : (() => {
+        const ws = loadLiveSeedWorkspace();
+        const seeded = createRollingStateEngine({ employees: ws.employees, vendors: ws.vendors, inventory: ws.inventory }, cfg);
+        for (const ev of ws.events) seeded.ingest(ev);
+        return seeded;
+      })();
   for (const entry of readAllLiveLog()) {
     if (entry.kind === "post-tool-use" && entry.event) engine.ingest({ ...entry.event, outcome: "executed" });
   }

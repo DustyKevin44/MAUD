@@ -187,7 +187,7 @@ export function Dashboard({ initialHandbook }: { initialHandbook: string }) {
           <BenchmarkScorecard state={state} onRetry={refresh} />
         </TabPanel>
         <TabPanel id="connect" active={tab === "connect"} idPrefix="dash">
-          <ConnectAgentWizard initialHandbook={initialHandbook} companyName={state.data?.workspace.meta.companyName} />
+          <ConnectAgentWizard initialHandbook={initialHandbook} companyName={state.data?.workspace.meta.companyName} onApplied={refresh} />
         </TabPanel>
       </main>
       <DashboardFooter />

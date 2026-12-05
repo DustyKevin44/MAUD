@@ -1,12 +1,13 @@
 /**
  * Onboarding & Rolling-State Compiler API.
- *   GET  -> { config, handbook, defaultHandbook, isCustom }
- *   POST { action: "compile" | "apply" | "reset", handbookMarkdown?, compliancePacks?, useLlm? }
+ *   GET  -> { config, handbook, defaultHandbook, isCustom, rollingStateSize }
+ *   POST { action: "compile" | "apply" | "reset", handbookMarkdown?, compliancePacks?, useLlm?, clearRollingState?, compiledConfig? }
  */
 import { connection } from "next/server";
 import { resetHandbookPromptCache } from "@/lib/auditors/fast-path/handbook-auditor";
 import { resetSingleAuditorPromptCache } from "@/lib/auditors/fast-path/single-auditor";
 import {
+  clearLiveLog,
   hasCustomOnboarding,
   loadActiveHandbook,
   loadHandbook,
@@ -14,16 +15,27 @@ import {
   resetOnboardingState,
   saveOnboardingState,
 } from "@/lib/data-loader";
-import { resetLiveStateEngine } from "@/lib/state/rolling-state";
-import { compileRollingStateFromHandbook, DEFAULT_COMPLIANCE_PACKS } from "@/lib/state/rolling-state-compiler";
+import { getLiveStateEngine, resetLiveStateEngine } from "@/lib/state/rolling-state";
+import {
+  compileRollingStateFromHandbook,
+  DEFAULT_COMPLIANCE_PACKS,
+  mergeStatutoryFloors,
+} from "@/lib/state/rolling-state-compiler";
 import { compileRollingStateWithClaude } from "@/lib/state/rolling-state-llm-compiler";
 import type { CompliancePack } from "@/types/dashboard";
+import type { RollingStateConfig } from "@/types/rolling-state-config";
 
 const VALID_PACKS = new Set<CompliancePack>(["swedish-law", "gdpr", "eu-ai-act"]);
 
 function parsePacks(raw: unknown): CompliancePack[] {
   if (!Array.isArray(raw)) return [...DEFAULT_COMPLIANCE_PACKS];
   return raw.filter((p): p is CompliancePack => typeof p === "string" && VALID_PACKS.has(p as CompliancePack));
+}
+
+function isValidConfig(x: unknown): x is RollingStateConfig {
+  if (!x || typeof x !== "object") return false;
+  const c = x as Partial<RollingStateConfig>;
+  return c.version === 1 && !!c.vendorSpend && !!c.employeeWorktime && !!c.inventoryAndPricing && !!c.piiAndPayroll && !!c.aiGovernance;
 }
 
 export async function GET(): Promise<Response> {
@@ -33,11 +45,19 @@ export async function GET(): Promise<Response> {
     handbook: loadActiveHandbook(),
     defaultHandbook: loadHandbook(),
     isCustom: hasCustomOnboarding(),
+    rollingStateSize: getLiveStateEngine().size(),
   });
 }
 
 export async function POST(request: Request): Promise<Response> {
-  let body: { action?: unknown; handbookMarkdown?: unknown; compliancePacks?: unknown; useLlm?: unknown };
+  let body: {
+    action?: unknown;
+    handbookMarkdown?: unknown;
+    compliancePacks?: unknown;
+    useLlm?: unknown;
+    clearRollingState?: unknown;
+    compiledConfig?: unknown;
+  };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -53,6 +73,7 @@ export async function POST(request: Request): Promise<Response> {
       config,
       handbook: loadHandbook(),
       isCustom: false,
+      rollingStateSize: getLiveStateEngine().size(),
     });
   }
 
@@ -66,13 +87,24 @@ export async function POST(request: Request): Promise<Response> {
 
   const compiled = useLlm
     ? await compileRollingStateWithClaude(handbook, packs)
-    : {
-        config: { ...compileRollingStateFromHandbook(handbook, packs), generatedAt: new Date().toISOString() },
-        usedLlm: false,
-      };
+    : isValidConfig(body.compiledConfig)
+      ? {
+          config: { ...mergeStatutoryFloors(body.compiledConfig, packs), generatedAt: new Date().toISOString() },
+          usedLlm: body.compiledConfig.compiledBy === "claude",
+        }
+      : {
+          config: { ...compileRollingStateFromHandbook(handbook, packs), generatedAt: new Date().toISOString() },
+          usedLlm: false,
+        };
 
   if (body.action === "apply") {
-    const config = { ...compiled.config, generatedAt: new Date().toISOString() };
+    const clearState = body.clearRollingState === true;
+    const config: RollingStateConfig = {
+      ...compiled.config,
+      generatedAt: new Date().toISOString(),
+      freshRollingState: clearState,
+    };
+    if (clearState) clearLiveLog();
     saveOnboardingState(handbook, config);
     resetLiveStateEngine();
     resetHandbookPromptCache();
@@ -81,6 +113,7 @@ export async function POST(request: Request): Promise<Response> {
       config,
       handbook,
       isCustom: true,
+      rollingStateSize: getLiveStateEngine().size(),
       usedLlm: compiled.usedLlm,
       ...(compiled.note ? { note: compiled.note } : {}),
     });
