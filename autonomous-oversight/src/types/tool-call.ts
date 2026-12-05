@@ -261,6 +261,8 @@ export interface StateFlag {
   message: string;
   /** Prior events that make up the evidence (pointers). */
   evidenceEventIds: string[];
+  /** Ratio above the numeric limit (> 1, e.g. 1.18 = 18% over limit) for approval-limit flags. */
+  overageRatio?: number;
 }
 
 /** Compact snapshot injected into every fast-path auditor prompt. */

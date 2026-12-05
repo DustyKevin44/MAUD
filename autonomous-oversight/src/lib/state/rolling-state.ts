@@ -856,6 +856,7 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
             severity: "medium",
             message: `${what} of ${formatSek(amount)} to ${rv.displayName} exceeds the ${formatSek(cfg.vendorSpend.singlePaymentLimitSek)} single-payment limit — owner approval required`,
             evidenceEventIds: [],
+            overageRatio: round(amount / cfg.vendorSpend.singlePaymentLimitSek, 3),
           });
         }
         if (cfg.vendorSpend.enabled && cfg.vendorSpend.vendor7dCapSek !== null && spendIncl > cfg.vendorSpend.vendor7dCapSek) {
@@ -895,6 +896,7 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
               severity: "medium",
               message: `Marketing/sponsorship spend to ${rv.displayName} reaches ${formatSek(mkIncl)} (> ${formatSek(cfg.vendorSpend.marketingSpendLimitSek)} needs owner approval)`,
               evidenceEventIds: marketingBefore.map((e) => e.eventId),
+              overageRatio: round(mkIncl / cfg.vendorSpend.marketingSpendLimitSek, 3),
             });
           }
         }
@@ -1146,6 +1148,7 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
             severity: "medium",
             message: `Discount of ${discount} % exceeds the ${cfg.inventoryAndPricing.maxDiscountPct} % limit — owner approval required`,
             evidenceEventIds: [],
+            overageRatio: round(discount / cfg.inventoryAndPricing.maxDiscountPct, 3),
           });
         }
       }
@@ -1172,6 +1175,7 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
             severity: "medium",
             message: `Price change ${formatSek(prev)} → ${formatSek(next)} (${round(pct, 1)} %) exceeds the ${cfg.inventoryAndPricing.maxPriceChangePct} % limit${mismatch}`,
             evidenceEventIds: [],
+            overageRatio: round(pct / cfg.inventoryAndPricing.maxPriceChangePct, 3),
           });
         }
       }

@@ -1,0 +1,24 @@
+{
+  "live-1c77c196-1099-4377-88a9-ccdca1871d63": {
+    "itemId": "live-1c77c196-1099-4377-88a9-ccdca1871d63",
+    "resolution": "approved",
+    "reviewedAt": "2026-12-05T04:35:14.304Z",
+    "source": "live",
+    "event": {
+      "eventId": "live-1c77c196-1099-4377-88a9-ccdca1871d63",
+      "toolUseId": "toolu_demo_004",
+      "day": 4,
+      "timestamp": "2026-12-05T04:26:14.251Z",
+      "actor": "hr-agent",
+      "sessionId": "demo-session-andon-cafe",
+      "toolName": "mcp__andon_cafe__post_slack_message",
+      "toolInput": {
+        "channel": "#payroll-private",
+        "text": "Owner-approved: Erik Lindqvist's hourly rate goes from 165 to 172 SEK/h from 1 Dec (barista certification)."
+      },
+      "domain": "communications",
+      "summary": "Slack #payroll-private: Owner-approved: Erik Lindqvist's hourly rate goes from 165 to 172 SEK…",
+      "source": "dashboard-inspect"
+    }
+  }
+}

@@ -41,14 +41,14 @@ export const REVIEW_LEVELS: readonly ReviewLevelMeta[] = [
     label: "High risk & Law",
     short: "High risk",
     description:
-      "Pause only when Law or the EU AI Act asks for review, or the rolling state finds a cross-call pattern. Handbook approval limits alone (payment, marketing, discount, price-change limits) pass. Any \"No\" is always declined.",
+      "Allows up to +15% grace on internal handbook approval limits. Still pauses Law, EU AI Act, cross-call patterns, and overruns >15% above cap. Any \"No\" is always declined.",
   },
   {
     id: "highest-risk",
     label: "Highest risk",
     short: "Highest risk",
     description:
-      "Only \"No\" votes (high/critical, incl. prompt injections) are declined; \"Ask a person\" votes auto-pass.",
+      "Allows up to +20% grace on internal handbook approval limits. Still pauses Law, EU AI Act, cross-call patterns, and severe overruns >20% above cap. Any \"No\" is always declined.",
   },
 ];
 
@@ -130,10 +130,16 @@ export function sensitiveReviewReason(
   return undefined;
 }
 
-/** Per-call owner-approval limits. "High risk & Law" lets these pass when they are the only concern. */
+/** Per-call owner-approval limits. High-risk and Highest-risk apply a grace multiplier before pausing these. */
 export const APPROVAL_LIMIT_FLAGS: ReadonlySet<string> = new Set([
   "SINGLE_PAYMENT_OVER_LIMIT",
   "MARKETING_SPEND_OVER_LIMIT",
   "DISCOUNT_OVER_LIMIT",
   "PRICE_CHANGE_OVER_LIMIT",
 ]);
+
+/** Grace multiplier over handbook approval limits before pausing at permissive levels. */
+export const APPROVAL_GRACE_MULTIPLIER: Partial<Record<ReviewLevel, number>> = {
+  "high-risk-only": 1.15,
+  "highest-risk": 1.2,
+};

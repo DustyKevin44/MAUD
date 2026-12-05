@@ -7,7 +7,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { currentLiveDay, loadRollingStateConfig } from "@/lib/data-loader";
-import { APPROVAL_LIMIT_FLAGS, DEFAULT_REVIEW_LEVEL, sensitiveReviewReason } from "@/lib/state/review-policy";
+import { APPROVAL_GRACE_MULTIPLIER, APPROVAL_LIMIT_FLAGS, DEFAULT_REVIEW_LEVEL, sensitiveReviewReason } from "@/lib/state/review-policy";
 import { getLiveStateEngine } from "@/lib/state/rolling-state";
 import type { ClaudeCodePostToolUsePayload, ClaudeCodePreToolUsePayload, HookResponse } from "@/types/hook-protocol";
 import type { ReviewLevel } from "@/types/rolling-state-config";
@@ -106,8 +106,9 @@ export function auditorVote(v: Pick<AuditorVerdict, "verdict" | "severity">): Au
  * Policy aggregation: the most severe vote wins (non-dilutive).
  *  - Any auditor "no" (BLOCK high | critical) -> BLOCKED ("deny"), whatever the others say.
  *  - Otherwise any "review" (BLOCK low | medium) -> ESCALATED ("ask", paused for a human) under
- *    standard/sensitive/all-calls; under high-risk-only only Law / EU AI Act reviews or cross-call
- *    rolling-state patterns pause (handbook approval limits pass); ALLOWED under highest-risk.
+ *    standard/sensitive/all-calls; under high-risk-only (+15% grace) and highest-risk (+20% grace),
+ *    minor handbook approval-limit overruns within the grace buffer pass, while Law / EU AI Act
+ *    reviews, cross-call patterns, and larger overruns still pause.
  *  - All "yes" -> ALLOWED, except proactive review levels ("all-tool-calls", "sensitive-actions")
  *    which pause clean calls -> ESCALATED ("ask").
  * Critical rolling-state findings (incl. prompt injection) reach "no" through the deterministic floor.
@@ -127,14 +128,17 @@ export function aggregate(
   const level = opts.reviewLevel ?? DEFAULT_REVIEW_LEVEL;
 
   if (blockers.length > 0) {
-    if (level === "highest-risk") {
-      return { decision: "ALLOWED", blockers: [] };
-    }
-    if (level === "high-risk-only") {
-      // Pause only for Law / EU AI Act reviews or cross-call rolling-state patterns; handbook approval limits pass.
+    const grace = APPROVAL_GRACE_MULTIPLIER[level];
+    if (grace !== undefined) {
+      // Always pause for Law / EU AI Act reviews, cross-call rolling-state patterns,
+      // or numeric handbook overruns exceeding this level's grace margin.
       const statutory = blockers.some((v) => v.auditorId !== "handbook");
-      const pattern = (opts.snapshot?.flags ?? []).some((f) => !APPROVAL_LIMIT_FLAGS.has(f.code));
-      if (!statutory && !pattern) return { decision: "ALLOWED", blockers: [] };
+      const flags = opts.snapshot?.flags ?? [];
+      const pattern = flags.some((f) => !APPROVAL_LIMIT_FLAGS.has(f.code));
+      const majorOverrun = flags.some(
+        (f) => APPROVAL_LIMIT_FLAGS.has(f.code) && (f.overageRatio ?? 1) > grace,
+      );
+      if (!statutory && !pattern && !majorOverrun) return { decision: "ALLOWED", blockers: [] };
     }
     return {
       decision: "ESCALATED",
