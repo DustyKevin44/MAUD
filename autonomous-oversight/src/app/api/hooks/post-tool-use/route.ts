@@ -5,7 +5,7 @@
  */
 import { after } from "next/server";
 import { appendLiveLog } from "@/lib/data-loader";
-import { payloadToToolCallEvent } from "@/lib/auditors/fast-path/gate-orchestrator";
+import { payloadToToolCallEvent, resolveHookAgent } from "@/lib/auditors/fast-path/gate-orchestrator";
 import { getLiveStateEngine } from "@/lib/state/rolling-state";
 import type { ClaudeCodePostToolUsePayload, ClaudeCodePreToolUsePayload } from "@/types/hook-protocol";
 
@@ -16,10 +16,10 @@ function toolFailed(resp: unknown): boolean {
   return r.is_error === true || r.success === false || (typeof r.error === "string" && r.error.length > 0);
 }
 
-function record(payload: ClaudeCodePostToolUsePayload): void {
+function record(payload: ClaudeCodePostToolUsePayload, agentHint?: string): void {
   try {
     if (typeof payload.tool_name !== "string" || toolFailed(payload.tool_response)) return;
-    const call = payloadToToolCallEvent(payload as unknown as ClaudeCodePreToolUsePayload, "claude-code-hook");
+    const call = payloadToToolCallEvent(payload as unknown as ClaudeCodePreToolUsePayload, "claude-code-hook", agentHint);
     const executed = { ...call, outcome: "executed" as const };
     appendLiveLog({ receivedAt: new Date().toISOString(), kind: "post-tool-use", event: executed });
     getLiveStateEngine().ingest(executed);
@@ -36,7 +36,9 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({});
   }
   if (payload && typeof payload === "object") {
-    const task = () => record(payload as ClaudeCodePostToolUsePayload);
+    const typed = payload as ClaudeCodePostToolUsePayload;
+    const agentHint = resolveHookAgent(typed, request);
+    const task = () => record(typed, agentHint);
     try {
       after(task);
     } catch {

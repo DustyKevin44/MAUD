@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -12,24 +12,28 @@ import {
   LoaderCircle,
   Lock,
   OctagonX,
+  Play,
   RotateCcw,
   SearchX,
   ShieldCheck,
+  Square,
   WifiOff,
   type LucideIcon,
 } from "lucide-react";
 import type { HumanReviewResolution } from "@/types/dashboard";
 import { SEVERITY_RANK } from "@/types/tool-call";
-import type { FastAuditorId } from "@/types/verdict";
+import type { FastAuditorId, GateDecision, GateDecisionKind } from "@/types/verdict";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/Card";
 import { Sheet } from "@/components/ui/Modal";
 import { cn } from "@/components/ui/cn";
 import { fmtInt, fmtTimestamp } from "@/components/shared/format";
 import { useDashboardData } from "@/components/shared/DashboardDataProvider";
+import { useReviewLevel } from "@/components/shared/settings";
 import { AlertDetail } from "@/components/oversight/AlertDetail";
-import { useLiveChecks } from "@/components/oversight/live-checks";
+import { saveLiveDecision, useLiveChecks } from "@/components/oversight/live-checks";
 import { SeverityChip, STATUS_ICON } from "@/components/oversight/pills";
+import { generateOverviewEventQueue } from "@/lib/overview-event-queue";
 import { buildAgents, buildAlerts, buildOutcomes, indexEvents, teamName, type AlertVM, type OutcomeCounts } from "@/lib/ui/adapters";
 
 const PAGE = 30;
@@ -193,6 +197,7 @@ const AUDITOR_SHORT: Record<FastAuditorId, { label: string; cls: string }> = {
 function UnreviewedColumn({
   unreviewed,
   reviewed,
+  todayDay,
   alertHref,
   onQuickReview,
   busyId,
@@ -200,6 +205,7 @@ function UnreviewedColumn({
 }: {
   unreviewed: AlertVM[];
   reviewed: AlertVM[];
+  todayDay: number;
   alertHref: (id: string) => string;
   onQuickReview: (alert: AlertVM, resolution: HumanReviewResolution) => void;
   busyId: string | null;
@@ -302,6 +308,7 @@ function UnreviewedColumn({
             {visible.map((a) => {
               const who = a.action ? teamName(a.action.actor) : null;
               const isLive = a.source === "live";
+              const isTodayBatch = !isLive && a.days.includes(todayDay);
               const when = isLive
                 ? a.checkedAt
                   ? `Today · ${fmtTimestamp(a.checkedAt)}`
@@ -341,8 +348,13 @@ function UnreviewedColumn({
                         <span className="inline-flex items-center gap-1 rounded-full border border-flag-line bg-flag-bg px-2 py-0.5 text-[11px] font-semibold text-flag-ink">
                           Today · Live
                         </span>
+                      ) : isTodayBatch ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-flag-line bg-flag-bg px-2 py-0.5 text-[11px] font-semibold text-flag-ink">
+                          Today · Day {todayDay}
+                        </span>
+                      ) : when ? (
+                        <span className="text-[12px] tabular-nums text-ink-3">{when}</span>
                       ) : null}
-                      {when && !isLive ? <span className="text-[12px] tabular-nums text-ink-3">{when}</span> : null}
                     </div>
                   </div>
 
@@ -620,18 +632,182 @@ function DeclinedColumn({
 }
 
 // ---------------------------------------------------------------------------
+// Compact Play-Events status square
+// ---------------------------------------------------------------------------
+
+type PlaySquareState =
+  | { status: "idle" }
+  | { status: "auditing"; index: number; total: number; actor: string }
+  | { status: "result"; index: number; total: number; actor: string; decision: GateDecisionKind }
+  | { status: "done"; total: number };
+
+const RESULT_SQUARE: Record<GateDecisionKind, { label: string; icon: LucideIcon; cls: string; ink: string }> = {
+  ALLOWED: {
+    label: "Pass",
+    icon: CheckCircle2,
+    cls: "border-emerald-500/60 bg-emerald-500/15 shadow-[0_0_24px_-6px_rgba(16,185,129,0.45)]",
+    ink: "text-emerald-300",
+  },
+  ESCALATED: {
+    label: "Review needed",
+    icon: Hand,
+    cls: "border-amber-400/60 bg-amber-500/15 shadow-[0_0_24px_-6px_rgba(245,158,11,0.45)]",
+    ink: "text-amber-300",
+  },
+  BLOCKED: {
+    label: "Declined",
+    icon: OctagonX,
+    cls: "border-rose-500/60 bg-rose-500/15 shadow-[0_0_24px_-6px_rgba(244,63,94,0.45)]",
+    ink: "text-rose-300",
+  },
+};
+
+function AuditStatusSquare({ play }: { play: PlaySquareState }) {
+  if (play.status === "idle") return null;
+
+  if (play.status === "auditing") {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex h-[84px] w-40 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-sky-400/50 bg-sky-500/12 px-3 text-center shadow-[0_0_24px_-6px_rgba(56,189,248,0.4)] transition-all duration-200"
+      >
+        <div className="flex items-center gap-1.5 text-[14px] font-bold text-sky-200">
+          <LoaderCircle aria-hidden className="size-4 animate-spin text-sky-300" />
+          Auditing
+        </div>
+        <div className="text-[11.5px] font-medium tabular-nums text-sky-100/80">
+          {teamName(play.actor)} · {play.index}/{play.total}
+        </div>
+      </div>
+    );
+  }
+
+  if (play.status === "result") {
+    const r = RESULT_SQUARE[play.decision];
+    const Icon = r.icon;
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className={cn("flex h-[84px] w-40 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border px-3 text-center transition-all duration-200", r.cls)}
+      >
+        <div className={cn("flex items-center gap-1.5 text-[14px] font-bold", r.ink)}>
+          <Icon aria-hidden className="size-4 shrink-0" />
+          {r.label}
+        </div>
+        <div className="text-[11.5px] font-medium tabular-nums text-ink-2">
+          {teamName(play.actor)} · {play.index}/{play.total}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex h-[84px] w-40 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-ok-line bg-ok-bg/60 px-3 text-center"
+    >
+      <div className="flex items-center gap-1.5 text-[14px] font-bold text-ok-ink">
+        <ShieldCheck aria-hidden className="size-4 shrink-0" />
+        Queue done
+      </div>
+      <div className="text-[11.5px] font-medium tabular-nums text-ink-2">
+        {play.total} / {play.total} checked
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
 
 /** The team layer: Today/Unreviewed on the left half, Declined on the right half. */
 export function TeamOverview() {
-  const { state, refresh, refetch } = useDashboardData();
+  const { state, refresh, refetch, onDecision } = useDashboardData();
   const { data } = state;
+  const [reviewLevel] = useReviewLevel();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reviewError, setReviewError] = useState<string | null>(null);
+  const [playState, setPlayState] = useState<PlaySquareState>({ status: "idle" });
+  const playRunRef = useRef(0);
+  const playAbortRef = useRef<AbortController | null>(null);
+
+  const abortPlayRun = useCallback(() => {
+    playRunRef.current++;
+    playAbortRef.current?.abort();
+  }, []);
+
+  useEffect(() => abortPlayRun, [abortPlayRun]);
+
+  const stopEvents = useCallback(() => {
+    abortPlayRun();
+    setPlayState({ status: "idle" });
+  }, [abortPlayRun]);
+
+  const playEvents = useCallback(async () => {
+    const runId = ++playRunRef.current;
+    playAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    playAbortRef.current = ctrl;
+    const isAlive = () => playRunRef.current === runId && !ctrl.signal.aborted;
+    const sleep = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const timer = window.setTimeout(resolve, ms);
+        ctrl.signal.addEventListener(
+          "abort",
+          () => {
+            window.clearTimeout(timer);
+            resolve();
+          },
+          { once: true },
+        );
+      });
+
+    const queue = generateOverviewEventQueue(30);
+    for (let i = 0; i < queue.length; i++) {
+      if (!isAlive()) return;
+      const item = queue[i];
+      setPlayState({ status: "auditing", index: i + 1, total: queue.length, actor: item.actor });
+      const t0 = performance.now();
+      try {
+        const res = await fetch("/api/inspect", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ payload: item.payload, forceOffline: true, reviewLevel }),
+          signal: ctrl.signal,
+        });
+        if (!isAlive()) return;
+        if (res.ok) {
+          const decision = (await res.json()) as GateDecision;
+          const waitAudit = Math.max(0, 320 - (performance.now() - t0));
+          if (waitAudit > 0) await sleep(waitAudit);
+          if (!isAlive()) return;
+
+          saveLiveDecision(decision);
+          onDecision(decision);
+          setPlayState({
+            status: "result",
+            index: i + 1,
+            total: queue.length,
+            actor: decision.toolCall.actor || item.actor,
+            decision: decision.decision,
+          });
+          await sleep(520);
+        }
+      } catch {
+        if (!isAlive()) return;
+      }
+    }
+    if (isAlive()) {
+      setPlayState({ status: "done", total: queue.length });
+    }
+  }, [reviewLevel, onDecision]);
 
   const hrefWith = useCallback(
     (patch: Record<string, string | null>) => {
@@ -653,12 +829,22 @@ export function TeamOverview() {
   const liveChecks = useLiveChecks(data?.liveLog, data?.humanReviews);
 
   const teamParam = searchParams.get("team");
-  const team = agents.find((a) => a.actor === teamParam) ?? null;
-  const live = useMemo(() => liveChecks.filter((a) => !team || a.action?.actor === team.actor), [liveChecks, team]);
+  const allActors = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of agents) map.set(a.actor, teamName(a.actor));
+    for (const c of liveChecks) {
+      const actor = c.action?.actor;
+      if (actor && !map.has(actor)) map.set(actor, teamName(actor));
+    }
+    return [...map.entries()].map(([id, label]) => ({ id, label }));
+  }, [agents, liveChecks]);
+  const team = allActors.find((a) => a.id === teamParam) ?? null;
+  const live = useMemo(() => liveChecks.filter((a) => !team || a.action?.actor === team.id), [liveChecks, team]);
 
   // The recorded period plus any live checks, so the numbers match the split view below.
   const counts: OutcomeCounts | null = useMemo(() => {
-    const base = team ?? (data ? buildOutcomes(data) : null);
+    const agentRow = team ? agents.find((a) => a.actor === team.id) : null;
+    const base = team ? (agentRow ?? { total: 0, ran: 0, blocked: 0, paused: 0, unknown: 0 }) : (data ? buildOutcomes(data) : null);
     if (!base) return null;
     const n = (st: AlertVM["status"]) => live.filter((a) => a.status === st).length;
     return {
@@ -668,10 +854,10 @@ export function TeamOverview() {
       paused: base.paused + n("paused"),
       unknown: base.unknown,
     };
-  }, [team, data, live]);
+  }, [team, agents, data, live]);
 
   const items = useMemo(() => {
-    const gate = alerts ? alerts.all.filter((a) => a.source === "gate" && (!team || a.action?.actor === team.actor)) : [];
+    const gate = alerts ? alerts.all.filter((a) => a.source === "gate" && (!team || a.action?.actor === team.id)) : [];
     return [...live, ...gate].filter((a) => a.status === "blocked" || a.status === "paused").sort(byNewest);
   }, [alerts, live, team]);
 
@@ -725,30 +911,43 @@ export function TeamOverview() {
     );
   }
 
-  const teams: Array<{ id: string | null; label: string }> = [{ id: null, label: "All teams" }, ...agents.map((a) => ({ id: a.actor, label: teamName(a.actor) }))];
+  const teams: Array<{ id: string | null; label: string }> = [{ id: null, label: "All teams" }, ...allActors];
+  const isPlaying = playState.status === "auditing" || playState.status === "result";
 
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-4">
-        <div>
-          <p className="text-eyebrow uppercase text-accent">Team view</p>
-          <h1 className="mt-1 text-[30px] font-bold leading-tight tracking-tight text-ink sm:text-[36px]">
-            {team ? `${teamName(team.actor)} overview` : "Overview"}
-          </h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-ink-3">
-            <span>
-              {team ? `What the ${team.name} did` : "What your AI agents did"} in the last {data.workspace.meta.days} days
-              {live.length ? `, plus ${fmtInt(live.length)} live ${live.length === 1 ? "check" : "checks"}` : ""}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-panel px-2 py-0.5 text-[12px] font-semibold text-ink-2">
-              <span aria-hidden className="size-1.5 rounded-full bg-accent" />
-              Example data
-            </span>
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-eyebrow uppercase text-accent">Team view</p>
+            <h1 className="mt-1 text-[30px] font-bold leading-tight tracking-tight text-ink sm:text-[36px]">
+              {team ? `${team.label} overview` : "Overview"}
+            </h1>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-ink-3">
+              <span>
+                {team ? `What the ${team.label} agent did` : "What your AI agents did"} in the last {data.workspace.meta.days} days
+                {live.length ? `, plus ${fmtInt(live.length)} live ${live.length === 1 ? "check" : "checks"}` : ""}
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-panel px-2 py-0.5 text-[12px] font-semibold text-ink-2">
+                <span aria-hidden className="size-1.5 rounded-full bg-accent" />
+                Example data
+              </span>
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <AuditStatusSquare play={playState} />
+            <Button
+              variant={isPlaying ? "secondary" : "primary"}
+              icon={isPlaying ? Square : Play}
+              onClick={isPlaying ? stopEvents : () => void playEvents()}
+            >
+              {isPlaying ? "Stop" : "Play events"}
+            </Button>
+          </div>
         </div>
         <nav aria-label="Team" className="flex flex-wrap gap-2">
           {teams.map((t) => {
-            const active = (team?.actor ?? null) === t.id;
+            const active = (team?.id ?? null) === t.id;
             return (
               <Link
                 key={t.id ?? "all"}
@@ -772,15 +971,16 @@ export function TeamOverview() {
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
         <UnreviewedColumn
-          key={`unrev-${team?.actor ?? "all"}`}
+          key={`unrev-${team?.id ?? "all"}`}
           unreviewed={unreviewed}
           reviewed={reviewed}
+          todayDay={data.workspace.meta.days}
           alertHref={alertHref}
           onQuickReview={(a, res) => void handleQuickReview(a, res)}
           busyId={busyId}
           reviewError={reviewError}
         />
-        <DeclinedColumn key={`decl-${team?.actor ?? "all"}`} declined={declined} alertHref={alertHref} />
+        <DeclinedColumn key={`decl-${team?.id ?? "all"}`} declined={declined} alertHref={alertHref} />
       </div>
 
       <p className="text-[14px] text-ink-3">

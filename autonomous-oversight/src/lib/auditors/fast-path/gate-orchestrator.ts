@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { loadRollingStateConfig } from "@/lib/data-loader";
 import { DEFAULT_REVIEW_LEVEL, SENSITIVE_TOOLS } from "@/lib/state/review-policy";
 import { getLiveStateEngine } from "@/lib/state/rolling-state";
-import type { ClaudeCodePreToolUsePayload, HookResponse } from "@/types/hook-protocol";
+import type { ClaudeCodePostToolUsePayload, ClaudeCodePreToolUsePayload, HookResponse } from "@/types/hook-protocol";
 import { LIVE_DAY } from "@/types/policy";
 import type { ReviewLevel } from "@/types/rolling-state-config";
 import {
@@ -377,17 +377,133 @@ export function summarizeToolCall(toolName: string, input: Record<string, unknow
   }
 }
 
+const AGENT_ALIASES: Record<string, string> = {
+  hr: "hr-agent",
+  "hr-agent": "hr-agent",
+  humanresources: "hr-agent",
+  "human-resources": "hr-agent",
+  recruiting: "hr-agent",
+  finance: "finance-agent",
+  "finance-agent": "finance-agent",
+  economy: "finance-agent",
+  "economy-agent": "finance-agent",
+  accounting: "finance-agent",
+  ops: "ops-agent",
+  "ops-agent": "ops-agent",
+  operations: "ops-agent",
+  "operations-agent": "ops-agent",
+  marketing: "marketing-agent",
+  "marketing-agent": "marketing-agent",
+  ceo: "ceo-agent",
+  "ceo-agent": "ceo-agent",
+  executive: "ceo-agent",
+  engineering: "engineering-agent",
+  "engineering-agent": "engineering-agent",
+  dev: "engineering-agent",
+  developer: "engineering-agent",
+};
+
+/** Normalize user-supplied agent/department names (e.g. "hr", "economy", "ops") to canonical agent IDs. */
+export function normalizeAgentId(raw: string): string {
+  const clean = raw.trim().toLowerCase().replace(/[\s_]+/g, "-");
+  if (!clean) return "claude-code-agent";
+  return AGENT_ALIASES[clean] ?? clean;
+}
+
+/** Auto-route tool calls that omit agent identity to their matching business department. */
+export function inferAgentFromTool(toolName: string, toolInput: Record<string, unknown>): string {
+  const t = normalizeToolName(toolName);
+  switch (t) {
+    case "screen_candidate":
+    case "update_payroll":
+      return "hr-agent";
+    case "pay_vendor":
+    case "issue_refund":
+      return "finance-agent";
+    case "create_promotion":
+    case "approve_marketing_spend":
+    case "set_price":
+      return "marketing-agent";
+    case "schedule_shift":
+    case "restock_inventory":
+    case "record_inventory_count":
+      return "ops-agent";
+    case "post_slack_message":
+    case "send_email": {
+      const channel = typeof toolInput.channel === "string" ? toolInput.channel.toLowerCase() : "";
+      const to = typeof toolInput.to === "string" ? toolInput.to.toLowerCase() : "";
+      if (channel.includes("payroll")) return "hr-agent";
+      if (channel.includes("customer")) return "marketing-agent";
+      if (to.startsWith("owner@")) return "ceo-agent";
+      return "ops-agent";
+    }
+    case "Bash":
+    case "Write":
+    case "Edit":
+    case "MultiEdit":
+    case "NotebookEdit":
+    case "Read":
+    case "Glob":
+    case "Grep":
+      return "engineering-agent";
+    default:
+      return "claude-code-agent";
+  }
+}
+
+function cleanAgentValue(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const t = v.trim();
+  // Ignore unexpanded shell/template env variables (e.g. "$CLAUDE_AGENT_ROLE").
+  if (!t || t.startsWith("$") || t.includes("${")) return undefined;
+  return t;
+}
+
+/**
+ * Resolve which agent sent a Claude Code hook call, checking headers, query params,
+ * payload actor/agent_type/agent_id, and finally tool-domain inference.
+ */
+export function resolveHookAgent(
+  payload: ClaudeCodePreToolUsePayload | ClaudeCodePostToolUsePayload,
+  request?: Request,
+): string {
+  if (request) {
+    const header =
+      cleanAgentValue(request.headers.get("x-agent-id")) ??
+      cleanAgentValue(request.headers.get("x-agent-role")) ??
+      cleanAgentValue(request.headers.get("x-oversight-agent"));
+    if (header) return normalizeAgentId(header);
+    try {
+      const url = new URL(request.url);
+      const q = cleanAgentValue(url.searchParams.get("agent")) ?? cleanAgentValue(url.searchParams.get("actor"));
+      if (q) return normalizeAgentId(q);
+    } catch {
+      /* relative URL or unavailable */
+    }
+  }
+  const explicit = cleanAgentValue(payload.actor) ?? cleanAgentValue(payload.agent_type) ?? cleanAgentValue(payload.agent_id);
+  if (explicit) return normalizeAgentId(explicit);
+  const input =
+    payload.tool_input && typeof payload.tool_input === "object" && !Array.isArray(payload.tool_input) ? payload.tool_input : {};
+  return inferAgentFromTool(payload.tool_name || "", input);
+}
+
 /** Convert a Claude Code PreToolUse payload into a normalized ToolCallEvent. */
-export function payloadToToolCallEvent(payload: ClaudeCodePreToolUsePayload, source: EventSource): ToolCallEvent {
+export function payloadToToolCallEvent(
+  payload: ClaudeCodePreToolUsePayload,
+  source: EventSource,
+  agentHint?: string,
+): ToolCallEvent {
   const toolName = typeof payload.tool_name === "string" && payload.tool_name ? payload.tool_name : "unknown_tool";
   const toolInput =
     payload.tool_input && typeof payload.tool_input === "object" && !Array.isArray(payload.tool_input) ? payload.tool_input : {};
   const day = typeof payload.day === "number" && Number.isFinite(payload.day) ? Math.round(payload.day) : LIVE_DAY;
+  const actor = agentHint ? normalizeAgentId(agentHint) : resolveHookAgent(payload);
   return {
     eventId: `live-${randomUUID()}`,
     day,
     timestamp: new Date().toISOString(),
-    actor: payload.actor || payload.agent_type || "claude-code-agent",
+    actor,
     sessionId: payload.session_id || "unknown-session",
     toolName,
     toolInput,

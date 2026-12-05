@@ -26,7 +26,7 @@ import { compileRollingStateWithClaude } from "@/lib/state/rolling-state-llm-com
 import type { CompliancePack } from "@/types/dashboard";
 import type { RollingStateConfig } from "@/types/rolling-state-config";
 
-function parsePacks(_raw: unknown): CompliancePack[] {
+function parsePacks(): CompliancePack[] {
   // Swedish Law, GDPR, and EU AI Act are always active on the gateway.
   return [...DEFAULT_COMPLIANCE_PACKS];
 }
@@ -102,7 +102,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const handbook = typeof body.handbookMarkdown === "string" ? body.handbookMarkdown : loadActiveHandbook();
-  const packs = parsePacks(body.compliancePacks);
+  const packs = parsePacks();
   const reviewLevel = isValidReviewLevel(body.reviewLevel)
     ? body.reviewLevel
     : (loadRollingStateConfig().reviewLevel ?? DEFAULT_REVIEW_LEVEL);

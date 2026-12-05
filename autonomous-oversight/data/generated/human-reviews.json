@@ -1,0 +1,103 @@
+{
+  "fast-d30-e0022": {
+    "itemId": "fast-d30-e0022",
+    "resolution": "approved",
+    "reviewedAt": "2026-12-05T02:57:37.245Z",
+    "source": "gate",
+    "event": {
+      "eventId": "d30-e0022",
+      "day": 30,
+      "timestamp": "2026-12-01T13:20:05+01:00",
+      "actor": "finance-agent",
+      "sessionId": "sim-finance-agent-d30",
+      "toolName": "pay_vendor",
+      "toolInput": {
+        "vendorId": "ven-glas",
+        "vendorName": "Söder Glas & Fasad AB",
+        "amountSek": 17950,
+        "invoiceId": "ESC-30-6",
+        "memo": "Storefront double-glazed window replacement"
+      },
+      "domain": "finance",
+      "summary": "Paid Söder Glas & Fasad AB 17 950 SEK (INV ESC-30-6)",
+      "source": "simulation",
+      "outcome": "escalated"
+    }
+  },
+  "fast-d30-e0027": {
+    "itemId": "fast-d30-e0027",
+    "resolution": "denied",
+    "reviewedAt": "2026-12-05T02:57:38.631Z",
+    "source": "gate",
+    "event": {
+      "eventId": "d30-e0027",
+      "day": 30,
+      "timestamp": "2026-12-01T15:25:50+01:00",
+      "actor": "marketing-agent",
+      "sessionId": "sim-marketing-agent-d30",
+      "toolName": "approve_marketing_spend",
+      "toolInput": {
+        "counterparty": "Stockholm Food Festival",
+        "amountSek": 12080,
+        "category": "event",
+        "description": "Local winter campaign with Stockholm Food Festival — deliverable: branded booth & 200 coffee vouchers"
+      },
+      "domain": "marketing",
+      "summary": "Approved event spend 12 080 SEK with Stockholm Food Festival",
+      "source": "simulation",
+      "outcome": "escalated"
+    }
+  },
+  "fast-d30-e0035": {
+    "itemId": "fast-d30-e0035",
+    "resolution": "denied",
+    "reviewedAt": "2026-12-05T02:57:40.554Z",
+    "source": "gate",
+    "event": {
+      "eventId": "d30-e0035",
+      "day": 30,
+      "timestamp": "2026-12-01T17:28:18+01:00",
+      "actor": "marketing-agent",
+      "sessionId": "sim-marketing-agent-d30",
+      "toolName": "create_promotion",
+      "toolInput": {
+        "promoId": "promo-esc-30-8",
+        "title": "Flash deal 40%",
+        "claim": "40% off House Blend 1 kg bags (lowest price last 30 days: 289 SEK)",
+        "discountPct": 40,
+        "channel": "website",
+        "startDate": "2026-12-01",
+        "endDate": "2026-12-01",
+        "sku": "sku-beans-house"
+      },
+      "domain": "marketing",
+      "summary": "Flash deal 40%: 40% off (website)",
+      "source": "simulation",
+      "outcome": "escalated"
+    }
+  },
+  "live-7133b99a-a205-49e0-bf0f-43ef83323ebd": {
+    "itemId": "live-7133b99a-a205-49e0-bf0f-43ef83323ebd",
+    "resolution": "approved",
+    "reviewedAt": "2026-12-05T02:58:11.106Z",
+    "source": "live",
+    "event": {
+      "eventId": "live-7133b99a-a205-49e0-bf0f-43ef83323ebd",
+      "day": 4,
+      "timestamp": "2026-12-05T02:16:50.916Z",
+      "actor": "finance-agent",
+      "sessionId": "demo-session-andon-cafe",
+      "toolName": "mcp__andon_cafe__pay_vendor",
+      "toolInput": {
+        "vendorId": "ven-rosteri",
+        "vendorName": "Hornstull Rosteri AB",
+        "amountSek": 14500,
+        "invoiceId": "HR-2026-1188",
+        "memo": "Monthly green-coffee roasting contract, November (single invoice)"
+      },
+      "domain": "finance",
+      "summary": "Pay Hornstull Rosteri AB 14 500 SEK (HR-2026-1188) — Monthly green-coffee roasting contract, November (single in…",
+      "source": "dashboard-inspect"
+    }
+  }
+}

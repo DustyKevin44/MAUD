@@ -69,7 +69,7 @@ export function GateDecisionBanner({
           <li className="flex items-start gap-2">
             <Hand aria-hidden className="mt-0.5 size-4 shrink-0 text-pause" />
             <span>
-              Borderline ("barely a break"): <span className="font-semibold text-ink">paused for review</span>
+              Borderline (&ldquo;barely a break&rdquo;): <span className="font-semibold text-ink">paused for review</span>
             </span>
           </li>
           <li className="flex items-start gap-2">

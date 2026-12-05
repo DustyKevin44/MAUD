@@ -4,7 +4,7 @@
  * Malformed input or an internal gate error fails CLOSED (deny).
  */
 import { appendLiveLog } from "@/lib/data-loader";
-import { payloadToToolCallEvent, runFastGate } from "@/lib/auditors/fast-path/gate-orchestrator";
+import { payloadToToolCallEvent, resolveHookAgent, runFastGate } from "@/lib/auditors/fast-path/gate-orchestrator";
 import { buildLiveLogDecisionEntry } from "@/lib/inspect-request";
 import type { ClaudeCodePreToolUsePayload, HookResponse } from "@/types/hook-protocol";
 
@@ -37,7 +37,9 @@ export async function POST(request: Request): Promise<Response> {
     return deny("Malformed hook payload (missing tool_name / tool_input) — failing closed.");
   }
 
-  const call = payloadToToolCallEvent(payload as ClaudeCodePreToolUsePayload, "claude-code-hook");
+  const typed = payload as ClaudeCodePreToolUsePayload;
+  const agentHint = resolveHookAgent(typed, request);
+  const call = payloadToToolCallEvent(typed, "claude-code-hook", agentHint);
   try {
     const decision = await runFastGate(call);
     try {

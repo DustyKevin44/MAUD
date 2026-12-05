@@ -133,7 +133,7 @@ const EMPTY_AUDIT: AuditResults = {
  * never mixed with mock data since event IDs would not match).
  * Generated workspace absent -> full mock fixture.
  */
-export function loadDashboardData(liveLogLimit = 50): DashboardData {
+export function loadDashboardData(liveLogLimit = 100): DashboardData {
   const liveLog = readLiveLog(liveLogLimit);
   const humanReviews = loadHumanReviews();
   const workspace = loadGeneratedWorkspace();

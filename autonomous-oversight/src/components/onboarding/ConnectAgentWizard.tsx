@@ -151,6 +151,7 @@ export function ConnectAgentWizard({
   const [failClosed, setFailClosed] = useState(true);
   const [matcher, setMatcher] = useState("*");
   const [asyncLogger, setAsyncLogger] = useState(false);
+  const [agentIdentity, setAgentIdentity] = useState<string>("auto");
   const [samplePresetId, setSamplePresetId] = useState("violation-salary-leak");
 
   useEffect(() => {
@@ -193,25 +194,41 @@ export function ConnectAgentWizard({
       claudeDraftConfig !== null);
 
   const baseUrl = (baseUrlInput ?? origin).trim().replace(/\/+$/, "") || FALLBACK_ORIGIN;
-  const preUrl = `${baseUrl}/api/hooks/pre-tool-use`;
-  const postUrl = `${baseUrl}/api/hooks/post-tool-use`;
+  const agentQuery = agentIdentity !== "auto" && agentIdentity !== "env" ? `?agent=${encodeURIComponent(agentIdentity)}` : "";
+  const preUrl = `${baseUrl}/api/hooks/pre-tool-use${agentQuery}`;
+  const postUrl = `${baseUrl}/api/hooks/post-tool-use${agentQuery}`;
   const effectiveMatcher = matcher.trim() || "*";
   const effectiveTimeout = Number.isFinite(timeoutSec) && timeoutSec > 0 ? Math.round(timeoutSec) : 10;
 
   const settings = useMemo<ClaudeCodeManagedSettings>(() => {
+    const useEnv = agentIdentity === "env";
+    const fixedAgent = agentIdentity !== "auto" && agentIdentity !== "env" ? agentIdentity : null;
+    const hookHeaders = useEnv
+      ? { "X-Agent-Id": "$CLAUDE_AGENT_ROLE" }
+      : fixedAgent
+        ? { "X-Agent-Id": fixedAgent }
+        : undefined;
     const preHook: ClaudeCodeHttpHook = {
       type: "http",
       url: preUrl,
       timeout: effectiveTimeout,
       onFailure: failClosed ? "block" : "continue",
+      ...(hookHeaders ? { headers: hookHeaders } : {}),
+      ...(useEnv ? { allowedEnvVars: ["CLAUDE_AGENT_ROLE"] } : {}),
     };
     const postHook: ClaudeCodeHttpHook | ClaudeCodeCommandHook = asyncLogger
       ? {
           type: "command",
-          command: `curl -s -X POST -H 'Content-Type: application/json' --data-binary @- ${postUrl}`,
+          command: `curl -s -X POST -H 'Content-Type: application/json'${fixedAgent ? ` -H 'X-Agent-Id: ${fixedAgent}'` : ""}${useEnv ? ` -H "X-Agent-Id: $CLAUDE_AGENT_ROLE"` : ""} --data-binary @- ${postUrl}`,
           async: true,
         }
-      : { type: "http", url: postUrl, timeout: 5 };
+      : {
+          type: "http",
+          url: postUrl,
+          timeout: 5,
+          ...(hookHeaders ? { headers: hookHeaders } : {}),
+          ...(useEnv ? { allowedEnvVars: ["CLAUDE_AGENT_ROLE"] } : {}),
+        };
     return {
       hooks: {
         PreToolUse: [{ matcher: effectiveMatcher, hooks: [preHook] }],
@@ -219,8 +236,9 @@ export function ConnectAgentWizard({
       },
       allowManagedHooksOnly: true,
       allowedHttpHookUrls: [preUrl, postUrl],
+      ...(useEnv ? { httpHookAllowedEnvVars: ["CLAUDE_AGENT_ROLE"] } : {}),
     };
-  }, [preUrl, postUrl, effectiveTimeout, failClosed, asyncLogger, effectiveMatcher]);
+  }, [preUrl, postUrl, effectiveTimeout, failClosed, asyncLogger, effectiveMatcher, agentIdentity]);
 
   const settingsJson = prettyJson(settings);
 
@@ -238,7 +256,13 @@ export function ConnectAgentWizard({
   );
 
   const samplePreset = PRESETS.find((p) => p.presetId === samplePresetId) ?? PRESETS[0];
-  const curlCmd = `curl -s -X POST ${shellQuote(preUrl)} \\\n  -H 'Content-Type: application/json' \\\n  --data-binary ${shellQuote(JSON.stringify(samplePreset.payload))}`;
+  const agentCurlHeader =
+    agentIdentity === "env"
+      ? ` \\\n  -H "X-Agent-Id: $CLAUDE_AGENT_ROLE"`
+      : agentIdentity !== "auto"
+        ? ` \\\n  -H ${shellQuote(`X-Agent-Id: ${agentIdentity}`)}`
+        : "";
+  const curlCmd = `curl -s -X POST ${shellQuote(preUrl)} \\\n  -H 'Content-Type: application/json'${agentCurlHeader} \\\n  --data-binary ${shellQuote(JSON.stringify(samplePreset.payload))}`;
 
   const activeAuditors = [
     { id: "handbook", label: FAST_AUDITOR_LABELS.handbook, icon: BookOpen, on: true, why: "always on — your handbook" },
@@ -574,6 +598,30 @@ export function ConnectAgentWizard({
             <p className="mt-1.5 text-[14px] text-ink-2">
               Hooks POST to <code className="font-mono text-sky-100">{preUrl}</code> and{" "}
               <code className="font-mono text-sky-100">{postUrl}</code>
+            </p>
+          </div>
+
+          <div className="mb-4">
+            <label className="block text-base font-medium text-ink-2" htmlFor="agent-identity">
+              Agent identity / department (Overview team routing)
+            </label>
+            <select
+              id="agent-identity"
+              className={cn(INPUT, "mt-1.5")}
+              value={agentIdentity}
+              onChange={(e) => setAgentIdentity(e.target.value)}
+            >
+              <option value="auto">Auto-route by tool (HR, Economy, Marketing, Ops, Engineering)</option>
+              <option value="env">Shared config via $CLAUDE_AGENT_ROLE env var (recommended for 5+ agents)</option>
+              <option value="hr-agent">HR Agent (hr-agent)</option>
+              <option value="finance-agent">Economy / Finance Agent (finance-agent)</option>
+              <option value="ops-agent">Operations Agent (ops-agent)</option>
+              <option value="marketing-agent">Marketing Agent (marketing-agent)</option>
+              <option value="ceo-agent">CEO Agent (ceo-agent)</option>
+              <option value="engineering-agent">Engineering Agent (engineering-agent)</option>
+            </select>
+            <p className="mt-1.5 text-[13px] text-ink-3">
+              Sends <code className="font-mono text-ink-2">X-Agent-Id</code> / <code className="font-mono text-ink-2">?agent=</code> on every hook so calls from multiple agents route to their team filter in Overview.
             </p>
           </div>
 

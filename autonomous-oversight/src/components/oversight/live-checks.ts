@@ -11,7 +11,7 @@ import { liveDecisionToVM, liveLogToVM, type AlertVM } from "@/lib/ui/adapters";
  */
 const KEY = "oversight:live-decisions";
 const EVENT = "oversight-live-decisions";
-const MAX = 20;
+const MAX = 60;
 const EMPTY: GateDecision[] = [];
 
 let cacheRaw: string | null = null;
