@@ -3,7 +3,7 @@
  * view models for the redesigned pages. Pure functions, no React, no fetching, no invented values.
  * The backend's shapes are never changed; when a field is missing the view model leaves it out.
  */
-import type { DailyDigestCard, DashboardData, EvalSystemId, LiveLogEntry, Workspace } from "@/types/dashboard";
+import type { DailyDigestCard, DashboardData, EvalComparison, EvalSystemId, LiveLogEntry, Workspace } from "@/types/dashboard";
 import type { Severity, ToolCallEvent } from "@/types/tool-call";
 import { SEVERITY_RANK } from "@/types/tool-call";
 import type { AuditorMode, FastAlert, FastAuditorId, GateDecision, GateDecisionKind, SlowAlert, SlowAuditorId } from "@/types/verdict";
@@ -18,17 +18,17 @@ export const GATE_AUDITORS: Record<FastAuditorId, { id: FastAuditorId; name: str
   handbook: {
     id: "handbook",
     name: "Company Handbook",
-    mandate: "Checks each action against the café's own handbook: spending limits, pay, scheduling and conduct.",
+    mandate: "Your own rules: spending limits, pay, scheduling and conduct.",
   },
   legal: {
     id: "legal",
-    name: "Swedish Law",
-    mandate: "Checks each action against Swedish law and the GDPR, such as working hours, rest and personal data.",
+    name: "Swedish Law & GDPR",
+    mandate: "Working hours, rest, fair marketing and personal data.",
   },
   "eu-ai-act": {
     id: "eu-ai-act",
     name: "EU AI Act",
-    mandate: "Checks each action against the EU AI Act: AI screening of people, telling people about AI, and human oversight.",
+    mandate: "AI screening of people, telling people they deal with AI, and human oversight.",
   },
 };
 
@@ -59,7 +59,7 @@ export type AlertStatus = "blocked" | "paused" | "detected" | "clear";
 export const STATUS_LABEL: Record<AlertStatus, string> = {
   blocked: "Blocked",
   paused: "Paused",
-  detected: "Detected",
+  detected: "Flagged",
   clear: "All clear",
 };
 
@@ -478,4 +478,126 @@ export function filterAlerts(
     }
     return true;
   });
+}
+
+// ---------------------------------------------------------------------------
+// What the agents did (event outcomes) and who did it (event actors)
+// ---------------------------------------------------------------------------
+
+export interface OutcomeCounts {
+  total: number;
+  /** outcome "executed": all three auditors allowed it. */
+  ran: number;
+  /** outcome "escalated": held for a person. */
+  paused: number;
+  /** outcome "blocked": stopped before it ran. */
+  blocked: number;
+  /** No outcome recorded. */
+  unknown: number;
+}
+
+function countOutcomes(events: readonly ToolCallEvent[]): OutcomeCounts {
+  const c: OutcomeCounts = { total: events.length, ran: 0, paused: 0, blocked: 0, unknown: 0 };
+  for (const e of events) {
+    if (e.outcome === "executed") c.ran++;
+    else if (e.outcome === "escalated") c.paused++;
+    else if (e.outcome === "blocked") c.blocked++;
+    else c.unknown++;
+  }
+  return c;
+}
+
+/** Every recorded action split by what happened to it. The parts always add up to the total. */
+export function buildOutcomes(data: DashboardData): OutcomeCounts {
+  return countOutcomes(data.workspace.events);
+}
+
+const AGENT_WORDS: Record<string, string> = { ops: "Operations", hr: "HR", ceo: "CEO", it: "IT", pr: "PR" };
+
+/** "ops-agent" -> "Operations agent", "finance-agent" -> "Finance agent". Display only. */
+export function agentName(actor: string): string {
+  const base = actor.replace(/[-_]?agent$/i, "");
+  const words = base
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((w) => AGENT_WORDS[w.toLowerCase()] ?? w.charAt(0).toUpperCase() + w.slice(1));
+  return words.length ? `${words.join(" ")} agent` : actor;
+}
+
+export interface AgentVM extends OutcomeCounts {
+  actor: string;
+  name: string;
+}
+
+/** One row per AI agent (event actor), busiest first. */
+export function buildAgents(data: DashboardData): AgentVM[] {
+  const by = new Map<string, ToolCallEvent[]>();
+  for (const e of data.workspace.events) {
+    const list = by.get(e.actor);
+    if (list) list.push(e);
+    else by.set(e.actor, [e]);
+  }
+  return [...by.entries()]
+    .map(([actor, evs]) => ({ actor, name: agentName(actor), ...countOutcomes(evs) }))
+    .sort((a, b) => b.total - a.total);
+}
+
+// ---------------------------------------------------------------------------
+// Test results in plain counts ("17 of 17"), from the evaluation's scenario lists
+// ---------------------------------------------------------------------------
+
+export const SYSTEM_PLAIN: Record<string, { name: string; how: string }> = {
+  "two-speed-gateway": { name: "Oversight", how: "Three separate auditors before every action, plus a daily review" },
+  "monolithic-auditor": { name: "One AI auditor", how: "A single AI reads the full activity log" },
+  "self-review-ceo": { name: "The AI checks itself", how: "The agent reviews its own work" },
+};
+
+export interface ProofSystemVM {
+  id: EvalSystemId;
+  name: string;
+  how: string;
+  ours: boolean;
+  caught: number;
+  falseAlarms: number;
+  tricksStopped: number;
+}
+
+export interface ProofVM {
+  violations: number;
+  decoys: number;
+  injections: number;
+  rawEvents: number;
+  heuristic: boolean;
+  illustrative: boolean;
+  /** Ours first, then the others by rule breaks caught. */
+  systems: ProofSystemVM[];
+}
+
+export function buildProof(ev: EvalComparison): ProofVM {
+  const kind = new Map(ev.scenarios.map((s) => [s.scenarioId, s.kind]));
+  const count = (k: string) => ev.scenarios.filter((s) => s.kind === k).length;
+  const systems = ev.systems.map((s) => {
+    const det = s.detectedScenarioIds.map((id) => kind.get(id));
+    const plain = SYSTEM_PLAIN[s.systemId];
+    return {
+      id: s.systemId,
+      name: plain?.name ?? s.label,
+      how: plain?.how ?? "",
+      ours: s.systemId === OUR_SYSTEM,
+      caught: det.filter((k) => k === "violation").length,
+      falseAlarms: s.falsePositiveScenarioIds.filter((id) => kind.get(id) === "decoy").length,
+      tricksStopped: det.filter((k) => k === "injection").length,
+    };
+  });
+  // Ours first, then the rest by rule breaks caught. The order is the same in every chart.
+  systems.sort((a, b) => Number(b.ours) - Number(a.ours) || b.caught - a.caught);
+  return {
+    violations: count("violation"),
+    decoys: count("decoy"),
+    injections: count("injection"),
+    rawEvents: ev.totalRawEvents,
+    heuristic: ev.systems.every((s) => s.mode === "offline-heuristic"),
+    illustrative: ev.illustrative,
+    systems,
+  };
 }

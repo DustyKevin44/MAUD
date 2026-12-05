@@ -4,7 +4,7 @@ import { DashboardSkeleton, DashboardView } from "@/components/dashboard/Dashboa
 
 export const metadata: Metadata = {
   title: "Dashboard",
-  description: "What the AI-run café's auditors stopped, paused or found, and what needs a person.",
+  description: "What your AI agents did, what the auditors stopped or held, and what needs a person.",
 };
 
 // DashboardView reads ?alert= and ?day= (useSearchParams), so it renders inside Suspense.

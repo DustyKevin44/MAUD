@@ -11,7 +11,7 @@ import { useOptionalDashboardData } from "@/components/shared/DashboardDataProvi
 const NAV = [
   { href: "/dashboard", label: "Dashboard", muted: false },
   { href: "/demo", label: "Demo", muted: false },
-  { href: "/technical", label: "Technical", muted: true },
+  { href: "/technical", label: "How it works", muted: true },
 ] as const;
 
 function isActive(pathname: string, href: string) {
@@ -34,16 +34,19 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-/** "Andon Café Stockholm · AI-run company · 30-day simulation" — only when the data has loaded. */
+/**
+ * The example company's name. Only on /demo: everywhere else the product speaks to "your company",
+ * and the example company stays inside the demo.
+ */
 function CompanyChip({ className }: { className?: string }) {
+  const pathname = usePathname();
   const ctx = useOptionalDashboardData();
   const meta = ctx?.state.data?.workspace.meta;
-  if (!meta) return null;
+  if (!meta || !isActive(pathname, "/demo")) return null;
   return (
     <p className={cn("min-w-0 text-[13px] text-ink-3", className)}>
+      <span>Example company: </span>
       <span className="font-semibold text-ink-2">{meta.companyName}</span>
-      <span aria-hidden> · </span>
-      <span>AI-run company · {meta.days}-day simulation</span>
     </p>
   );
 }

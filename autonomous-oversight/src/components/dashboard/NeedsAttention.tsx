@@ -75,7 +75,7 @@ export function NeedsAttention({
     { id: "all", label: "All", count: alerts.counts.all },
     { id: "blocked", label: "Blocked", count: alerts.counts.blocked },
     { id: "paused", label: "Paused", count: alerts.counts.paused },
-    { id: "detected", label: "Detected", count: alerts.counts.detected },
+    { id: "detected", label: "Flagged", count: alerts.counts.detected },
   ];
 
   function update(next: Partial<AttentionFilters>) {
@@ -89,9 +89,9 @@ export function NeedsAttention({
     <section ref={ref} aria-labelledby="attention-title" className="scroll-mt-20 rounded-[14px] border border-line bg-panel">
       <div className="px-4 pt-4 sm:px-5 sm:pt-5">
         <h2 id="attention-title" className="text-h2 text-ink">
-          Needs attention
+          Everything to review
         </h2>
-        <p className="mt-0.5 text-[13px] text-ink-3">Most severe first, then the most recent day. Nothing here has been resolved yet.</p>
+        <p className="mt-0.5 text-[13px] text-ink-3">Most serious first, then newest. Open an item to see what happened and why.</p>
       </div>
 
       <Tabs items={tabs} value={view} onChange={(v) => update({ view: v })} idPrefix="alerts" ariaLabel="Alert type" fill className="mt-3 px-2 sm:px-3" />
@@ -111,14 +111,14 @@ export function NeedsAttention({
           <span className="text-eyebrow uppercase text-ink-3">Flagged by</span>
           <select className={SELECT} value={who} onChange={(e) => update({ who: e.target.value })}>
             <option value="all">Anyone</option>
-            <optgroup label="Real-time auditors">
+            <optgroup label="Auditors (before it ran)">
               {GATE_AUDITOR_ORDER.map((id) => (
                 <option key={id} value={`gate:${id}`}>
                   {GATE_AUDITORS[id].name} ({whoCounts.get(`gate:${id}`) ?? 0})
                 </option>
               ))}
             </optgroup>
-            <optgroup label="Across-days reviewers">
+            <optgroup label="Daily review">
               {REVIEWER_ORDER.map((id) => (
                 <option key={id} value={`review:${id}`}>
                   {REVIEWERS[id].name} ({whoCounts.get(`review:${id}`) ?? 0})

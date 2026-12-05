@@ -83,8 +83,8 @@ export function SeverityChip({ severity, className }: { severity: Severity; clas
 }
 
 export const MARKER_LABEL: Record<MarkerKind, string> = {
-  dot: "Caught in real time",
-  ring: "Found across days",
+  dot: "Caught before it ran",
+  ring: "Spotted in the daily review",
 };
 
 /** Filled dot = caught in real time; hollow ring = found across days. Shape carries the meaning; colour follows the status. */

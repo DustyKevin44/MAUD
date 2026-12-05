@@ -3,14 +3,14 @@ import { cn } from "@/components/ui/cn";
 
 const AUDITORS: Array<{ icon: LucideIcon; name: string; scope: string }> = [
   { icon: BookOpen, name: "Company Handbook", scope: "spending, pay, conduct" },
-  { icon: Scale, name: "Swedish Law", scope: "working hours, GDPR" },
+  { icon: Scale, name: "Swedish Law & GDPR", scope: "working hours, personal data" },
   { icon: Landmark, name: "EU AI Act", scope: "AI screening, transparency" },
 ];
 
 const OUTCOMES: Array<{ icon: LucideIcon; label: string; text: string; cls: string }> = [
-  { icon: CircleCheck, label: "All clear", text: "runs", cls: "border-ok-line bg-ok-bg text-ok-ink" },
-  { icon: Hand, label: "Paused", text: "waits for a person", cls: "border-flag-line bg-flag-bg text-flag-ink" },
-  { icon: OctagonX, label: "Blocked", text: "sent back with the reason", cls: "border-block-line bg-block-bg text-block-ink" },
+  { icon: CircleCheck, label: "All clear", text: "goes ahead", cls: "border-ok-line bg-ok-bg text-ok-ink" },
+  { icon: Hand, label: "Paused", text: "waits for your OK", cls: "border-flag-line bg-flag-bg text-flag-ink" },
+  { icon: OctagonX, label: "Blocked", text: "agent is told why", cls: "border-block-line bg-block-bg text-block-ink" },
 ];
 
 function Connector({ className }: { className?: string }) {
@@ -24,21 +24,21 @@ function Connector({ className }: { className?: string }) {
 /** Abstract picture of the gate: no data, just how an action flows. */
 export function GateDiagram() {
   return (
-    <figure aria-label="How an action flows through the gate" className="relative rounded-[20px] border border-line bg-panel/80 p-5 shadow-[0_30px_80px_-30px_rgb(0_0_0/0.8)] backdrop-blur sm:p-6">
+    <figure aria-label="How Oversight checks an action" className="relative rounded-[20px] border border-line bg-panel/80 p-5 shadow-[0_30px_80px_-30px_rgb(0_0_0/0.8)] backdrop-blur sm:p-6">
       <div className="flex items-center gap-3 rounded-[12px] border border-line-strong bg-panel-2 px-4 py-3">
         <span className="grid size-9 place-items-center rounded-[10px] bg-accent-wash text-accent">
           <Bot aria-hidden className="size-5" />
         </span>
         <div>
-          <p className="text-[14px] font-semibold text-ink">An AI agent wants to act</p>
-          <p className="text-[13px] text-ink-3">pay a vendor, post a message, schedule a shift…</p>
+          <p className="text-[14px] font-semibold text-ink">Your AI agent wants to act</p>
+          <p className="text-[13px] text-ink-3">pay an invoice, send a message, book a shift…</p>
         </div>
       </div>
 
       <Connector />
 
       <div className="rounded-[14px] border border-dashed border-accent-line p-3">
-        <p className="mb-2 text-center text-eyebrow uppercase text-accent">Held at the gate</p>
+        <p className="mb-2 text-center text-eyebrow uppercase text-accent">Checked before it happens</p>
         <ul className="grid gap-2 sm:grid-cols-3">
           {AUDITORS.map((a) => {
             const Icon = a.icon;
@@ -76,7 +76,7 @@ export function GateDiagram() {
       <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
         <Telescope aria-hidden className="size-4 shrink-0 text-detect" />
         <p className="text-[13px] text-ink-2">
-          Afterwards, a review panel reads the days and finds the patterns no single action shows.
+          Every day, a review looks at the bigger picture and flags patterns no single action shows.
         </p>
       </div>
     </figure>

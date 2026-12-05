@@ -12,16 +12,16 @@ const inter = localFont({
 
 export const metadata: Metadata = {
   title: {
-    default: "Oversight · Independent auditors for an AI-run company",
+    default: "Oversight · Keep control of your AI agents",
     template: "%s · Oversight",
   },
   description:
-    "An AI agent runs a café. Three independent auditors check every action before it happens, and a review panel reads the days after.",
+    "Oversight checks every action your AI agents take against your company rules and the law, before it happens. You only step in when it matters.",
 };
 
 export const viewport: Viewport = {
-  colorScheme: "light",
-  themeColor: "#F5F5F2",
+  colorScheme: "dark",
+  themeColor: "#0a0d13",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

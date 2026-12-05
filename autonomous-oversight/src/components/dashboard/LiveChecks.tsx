@@ -17,7 +17,7 @@ export function LiveChecks({ checks, selectedId, alertHref }: { checks: AlertVM[
         <h2 id="live-title" className="text-h2 text-ink">
           Live checks · {checks.length}
         </h2>
-        <p className="mt-0.5 text-[13px] text-ink-3">From the Demo page and connected agents. Not counted in the total above.</p>
+        <p className="mt-0.5 text-[13px] text-ink-3">Checked just now, from the demo or connected agents. Not counted in the totals.</p>
       </div>
       <ul className="flex flex-col gap-1 px-2 pb-3 pt-2 sm:px-3">
         {visible.map((a) => (

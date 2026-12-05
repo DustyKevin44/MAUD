@@ -8,7 +8,7 @@ import { FAST_AUDITOR_LABELS } from "@/types/verdict";
 import { cn } from "@/components/ui/cn";
 import { fmtInt, fmtMs } from "@/components/shared/format";
 import { AUDITOR_META } from "@/components/live-gate/ParallelAuditorLane";
-import { AUDITOR_ICON } from "@/components/oversight/AuditorCard";
+import { AUDITOR_ICON } from "@/components/oversight/auditor-icons";
 import { StatusPill } from "@/components/oversight/pills";
 import { GATE_AUDITORS, REVIEWERS, REVIEWER_ORDER, buildAuditorCards, indexEvents } from "@/lib/ui/adapters";
 
