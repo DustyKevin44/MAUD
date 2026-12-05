@@ -28,12 +28,12 @@ function ReviewRequested({ decision }: { decision: GateDecision }) {
   const who = decision.blockingAuditors.map((id) => AUDITOR_META[id]?.label ?? id).join(" · ");
   const rule = decision.verdicts.find((v) => v.verdict === "BLOCK" && v.ruleCited)?.ruleCited;
   return (
-    <div className="ml-8 mt-1.5 flex items-start gap-2 rounded-lg border border-amber-400/60 bg-amber-400/10 px-2.5 py-1.5 text-[15px]">
-      <Hand aria-hidden className="mt-0.5 size-4 shrink-0 text-amber-300" />
-      <span className="min-w-0 text-amber-50">
+    <div className="ml-8 mt-1.5 flex items-start gap-2 rounded-lg border border-flag-line bg-flag-bg px-2.5 py-1.5 text-[15px]">
+      <Hand aria-hidden className="mt-0.5 size-4 shrink-0 text-pause" />
+      <span className="min-w-0 text-flag-ink">
         <span className="font-semibold">Review requested</span>
-        {who ? <span className="text-amber-100/90"> · {who}</span> : null}
-        {rule ? <span className="block truncate text-amber-100/80">{rule}</span> : null}
+        {who ? <span className="opacity-90"> · {who}</span> : null}
+        {rule ? <span className="block truncate opacity-80">{rule}</span> : null}
       </span>
     </div>
   );
@@ -89,7 +89,7 @@ export function BatchRunPanel({ batch, onRun, onStop }: { batch: BatchState; onR
                     <DecisionBadge decision={r.decision.decision} size="sm" />
                   </>
                 ) : (
-                  <span className="flex shrink-0 items-center gap-1 text-sm text-amber-200" title={r.error}>
+                  <span className="flex shrink-0 items-center gap-1 text-sm text-flag-ink" title={r.error}>
                     <TriangleExclamationPoint aria-hidden className="size-4" /> failed
                   </span>
                 )}
@@ -101,7 +101,7 @@ export function BatchRunPanel({ batch, onRun, onStop }: { batch: BatchState; onR
             <li className="flex items-center gap-2 rounded-xl border border-series-1/60 bg-series-1/10 px-3 py-2">
               <span className="w-6 shrink-0 text-right text-[15px] font-semibold tabular-nums text-ink-3">{batch.currentIndex + 1}.</span>
               <span className="min-w-0 flex-1 truncate text-base text-ink">{current.label}</span>
-              <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold text-sky-200">
+              <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold text-accent">
                 <LoaderCircle aria-hidden className="size-4 animate-spin" /> auditing
               </span>
             </li>

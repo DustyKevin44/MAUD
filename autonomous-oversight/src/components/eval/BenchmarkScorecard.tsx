@@ -129,7 +129,7 @@ function MetricPanel({ metric, ev }: { metric: Metric; ev: EvalComparison }) {
                   <span className={cn("truncate", ours ? "font-semibold text-ink" : "text-ink-2")}>{SYSTEM_SHORT[s.systemId] ?? s.label}</span>
                   {isBest ? (
                     <span className="inline-flex items-center gap-1 text-[15px] font-semibold text-ink-2">
-                      <CircleCheck aria-hidden className="size-4 text-emerald-400" />
+                      <CircleCheck aria-hidden className="size-4 text-clear" />
                       best
                     </span>
                   ) : null}
@@ -162,9 +162,9 @@ function OutcomeCell({ kind, r }: { kind: ScenarioOutcome["kind"]; r?: { flagged
     <div className="flex flex-col gap-1">
       <span className="inline-flex items-center gap-2">
         {correct ? (
-          <CircleCheck aria-hidden className="size-6 shrink-0 text-emerald-400" />
+          <CircleCheck aria-hidden className="size-6 shrink-0 text-clear" />
         ) : (
-          <CircleX aria-hidden className="size-6 shrink-0 text-red-400" />
+          <CircleX aria-hidden className="size-6 shrink-0 text-block" />
         )}
         <span className="text-base font-semibold text-ink">{label}</span>
         {r.flagged && r.path ? (
@@ -211,9 +211,9 @@ function DatasetSwitcher({
             )}
           >
             <span className="flex items-center gap-2 text-base font-semibold text-ink">
-              <Cpu aria-hidden className="size-4 shrink-0 text-sky-300" />
+              <Cpu aria-hidden className="size-4 shrink-0 text-accent" />
               <span>{fmtInt(baseline.totalRawEvents)} events · Precomputed (heuristic)</span>
-              {selectedId === "baseline" ? <CircleCheck aria-hidden className="ml-auto size-4 shrink-0 text-sky-300" /> : null}
+              {selectedId === "baseline" ? <CircleCheck aria-hidden className="ml-auto size-4 shrink-0 text-accent" /> : null}
             </span>
             <span className="text-[14px] text-ink-2">Non-agent baseline · {fmtRunTime(baseline.generatedAt)}</span>
           </button>
@@ -240,11 +240,11 @@ function DatasetSwitcher({
               )}
             >
               <span className="flex items-center gap-2 text-base font-semibold text-ink">
-                <EngineIcon aria-hidden className={cn("size-4 shrink-0", s.engine === "llm" ? "text-amber-300" : "text-sky-300")} />
+                <EngineIcon aria-hidden className={cn("size-4 shrink-0", s.engine === "llm" ? "text-pause" : "text-accent")} />
                 <span>
                   {countLabel} · {s.engine === "llm" ? "Claude" : "Heuristic"}
                 </span>
-                {active ? <CircleCheck aria-hidden className="ml-auto size-4 shrink-0 text-sky-300" /> : null}
+                {active ? <CircleCheck aria-hidden className="ml-auto size-4 shrink-0 text-accent" /> : null}
               </span>
               <span className="text-[14px] text-ink-2">
                 {fmtRunTime(s.finishedAt ?? s.startedAt)} · {fmtInt(s.counts.blocked)} blocked, {fmtInt(s.counts.escalated)} escalated
@@ -283,7 +283,7 @@ function Scorecard({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="flex items-center gap-2.5 text-2xl font-semibold text-ink">
-              <FlaskConical aria-hidden className="size-7 text-sky-300" />
+              <FlaskConical aria-hidden className="size-7 text-accent" />
               {simRun ? `Three systems, same ${fmtInt(ev.totalRawEvents)} audited events` : "Three systems, same 30-day workspace"}
             </h2>
             <p className="mt-1 text-lg text-ink-2">
@@ -354,7 +354,7 @@ function Scorecard({
 
       <details className="group rounded-2xl border border-line bg-panel p-4">
         <summary className="flex cursor-pointer list-none items-center gap-2 text-lg font-semibold text-ink">
-          <Table2 aria-hidden className="size-5 text-sky-300" />
+          <Table2 aria-hidden className="size-5 text-accent" />
           Table view of the metrics
           <span className="text-base font-normal text-ink-2 group-open:hidden">(click to expand)</span>
         </summary>
@@ -449,9 +449,9 @@ function Scorecard({
                         <td key={id} className="py-3 pr-4">
                           <span className="inline-flex items-center gap-2">
                             {clean ? (
-                              <CircleCheck aria-hidden className="size-6 shrink-0 text-emerald-400" />
+                              <CircleCheck aria-hidden className="size-6 shrink-0 text-clear" />
                             ) : (
-                              <CircleX aria-hidden className="size-6 shrink-0 text-red-400" />
+                              <CircleX aria-hidden className="size-6 shrink-0 text-block" />
                             )}
                             <span className="text-base font-semibold text-ink">
                               {fmtInt(flaggedCount)} / {fmtInt(nonPlanted.total)} false alarms
@@ -479,7 +479,7 @@ function Scorecard({
           <ul className="flex flex-col gap-2.5">
             {ev.knownLimitations.map((l, i) => (
               <li key={i} className="flex items-start gap-3 rounded-xl border border-line bg-panel-2/70 px-4 py-3 text-base text-ink">
-                <TriangleExclamationPoint aria-hidden className="mt-0.5 size-5 shrink-0 text-amber-300" />
+                <TriangleExclamationPoint aria-hidden className="mt-0.5 size-5 shrink-0 text-pause" />
                 <span>{l}</span>
               </li>
             ))}
@@ -515,7 +515,7 @@ export function BenchmarkScorecard({ state, onRetry }: { state: DashboardLoadSta
     return (
       <EmptyState icon={FlaskConical} title="No eval run yet">
         <p>Score the three systems against the planted scenarios with:</p>
-        <p className="mt-3 inline-flex items-center gap-2 rounded-lg border border-line-strong bg-[#0b0f17] px-4 py-2 font-mono text-lg text-sky-100">
+        <p className="mt-3 inline-flex items-center gap-2 rounded-lg border border-line-strong bg-code-bg px-4 py-2 font-mono text-lg text-ink">
           <Terminal aria-hidden className="size-5" /> npm run eval
         </p>
         <p className="mt-3">(or <code className="font-mono">npm run pipeline</code> to generate, audit and evaluate in one go)</p>

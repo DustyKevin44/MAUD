@@ -183,7 +183,7 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
           ) : null}
 
           {error ? (
-            <p role="alert" className="flex items-center gap-2 rounded-lg border border-amber-400/60 bg-amber-400/10 px-3 py-2 text-amber-100">
+            <p role="alert" className="flex items-center gap-2 rounded-lg border border-flag-line bg-flag-bg px-3 py-2 text-flag-ink">
               <TriangleExclamationPoint aria-hidden className="size-5 shrink-0" /> {error}
             </p>
           ) : null}

@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Menu, UsersRound, Wrench } from "lucide-react";
+import { Menu, Moon, Sun, UsersRound, Wrench } from "lucide-react";
 import { Sheet } from "@/components/ui/Modal";
 import { cn } from "@/components/ui/cn";
 import { useOptionalDashboardData } from "@/components/shared/DashboardDataProvider";
+import { useTheme } from "@/components/shared/theme";
 import { VIEW_HOME, modeForPath, useViewMode, type ViewMode } from "@/components/shared/view-mode";
 
 type NavItem = { href: string; label: string; muted: boolean };
@@ -88,22 +89,6 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function LogoMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden className={cn("size-7 shrink-0", className)}>
-      <defs>
-        <linearGradient id="ovs-logo" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#6ea8fe" />
-          <stop offset="1" stopColor="#2f6fdb" />
-        </linearGradient>
-      </defs>
-      <rect width="24" height="24" rx="7" fill="url(#ovs-logo)" />
-      <circle cx="12" cy="12" r="5.5" fill="none" stroke="#0a0d13" strokeWidth="2.25" />
-      <circle cx="12" cy="12" r="1.9" fill="#0a0d13" />
-    </svg>
-  );
-}
-
 /**
  * The example company's name. Only on /demo: everywhere else the product speaks to "your company",
  * and the example company stays inside the demo.
@@ -118,6 +103,45 @@ function CompanyChip({ className }: { className?: string }) {
       <span>Example company: </span>
       <span className="font-semibold text-ink-2">{meta.companyName}</span>
     </p>
+  );
+}
+
+function ThemeToggle({ className }: { className?: string }) {
+  const [theme, , toggle] = useTheme();
+  const isLight = theme === "light";
+
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={isLight}
+      aria-label={isLight ? "Switch to dark mode" : "Switch to light mode"}
+      title={isLight ? "Switch to dark mode" : "Switch to light mode"}
+      onClick={toggle}
+      className={cn(
+        "inline-flex h-11 shrink-0 items-center gap-0.5 rounded-[10px] border border-line-strong bg-panel p-0.5 transition-colors hover:border-accent/60",
+        className,
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "grid size-9 place-items-center rounded-[8px] transition-all",
+          !isLight ? "bg-panel-3 text-accent ring-1 ring-accent-line" : "text-ink-3",
+        )}
+      >
+        <Moon className="size-4" />
+      </span>
+      <span
+        aria-hidden
+        className={cn(
+          "grid size-9 place-items-center rounded-[8px] transition-all",
+          isLight ? "bg-amber-100 text-amber-700 ring-1 ring-amber-300/80" : "text-ink-3",
+        )}
+      >
+        <Sun className="size-4" />
+      </span>
+    </button>
   );
 }
 
@@ -136,9 +160,12 @@ export function TopNav() {
         Skip to content
       </a>
       <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center gap-3 px-4 sm:px-6">
-        <Link href="/" className="-ml-1 flex min-h-11 shrink-0 items-center gap-2 rounded-[8px] px-1 text-[16px] font-bold text-ink">
-          <LogoMark />
-          Oversight
+        <Link
+          href="/"
+          aria-label="MAUD — Home"
+          className="-ml-1 flex min-h-11 shrink-0 items-center rounded-[8px] px-1.5 font-brand text-[19px] font-bold uppercase tracking-[0.22em] text-ink transition-colors hover:text-accent"
+        >
+          MAUD
         </Link>
 
         <CompanyChip className="hidden truncate border-l border-line pl-3 lg:block" />
@@ -167,16 +194,19 @@ export function TopNav() {
         </nav>
         <ViewSwitch className="hidden md:inline-flex" />
 
-        <button
-          type="button"
-          onClick={() => setMenuOpen(true)}
-          aria-haspopup="dialog"
-          aria-expanded={menuOpen}
-          className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-[8px] border border-line-strong bg-panel px-3 text-[14px] font-semibold text-ink md:hidden"
-        >
-          <Menu aria-hidden className="size-4" />
-          Menu
-        </button>
+        <div className="ml-auto flex items-center gap-2 md:ml-0">
+          <ThemeToggle className="min-[1660px]:absolute min-[1660px]:right-5 min-[1660px]:top-1/2 min-[1660px]:-translate-y-1/2" />
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={menuOpen}
+            className="inline-flex min-h-11 items-center gap-2 rounded-[8px] border border-line-strong bg-panel px-3 text-[14px] font-semibold text-ink md:hidden"
+          >
+            <Menu aria-hidden className="size-4" />
+            Menu
+          </button>
+        </div>
       </div>
 
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title="Menu" side="left" closeLabel="Close menu">

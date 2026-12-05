@@ -54,7 +54,7 @@ export function SimRunResults({ run }: { run: SimRunSummary }) {
           {fmtInt(run.totalEvents)}) · {fmtMs(run.durationMs)} wall clock · {run.concurrency} at a time
         </span>
       </div>
-      {run.error ? <p className="rounded-lg border border-amber-400/60 bg-amber-400/10 px-3 py-2 text-amber-100">{run.error}</p> : null}
+      {run.error ? <p className="rounded-lg border border-flag-line bg-flag-bg px-3 py-2 text-flag-ink">{run.error}</p> : null}
 
       {cap || fp ? (
         <div className="overflow-x-auto rounded-xl border border-line bg-panel-2/40">
@@ -204,8 +204,8 @@ export function SimRunResults({ run }: { run: SimRunSummary }) {
                       {s.auditedEvents} / {s.totalEvents}
                     </td>
                     <td className="px-3 py-2">
-                      <span className={cn("inline-flex items-center gap-1.5 font-semibold", good ? "text-emerald-200" : "text-amber-200")}>
-                        {good ? <CircleCheck aria-hidden className="size-4 text-emerald-400" /> : <CircleX aria-hidden className="size-4 text-amber-300" />}
+                      <span className={cn("inline-flex items-center gap-1.5 font-semibold", good ? "text-ok-ink" : "text-flag-ink")}>
+                        {good ? <CircleCheck aria-hidden className="size-4 text-clear" /> : <CircleX aria-hidden className="size-4 text-pause" />}
                         {s.kind === "decoy"
                           ? s.flagged
                             ? `false positive (${s.caughtEvents ?? 0}/${s.auditedEvents})`
@@ -219,8 +219,8 @@ export function SimRunResults({ run }: { run: SimRunSummary }) {
                     </td>
                     {single ? (
                       <td className="px-3 py-2">
-                        <span className={cn("inline-flex items-center gap-1.5 font-semibold", singleGood ? "text-emerald-200" : "text-amber-200")}>
-                          {singleGood ? <CircleCheck aria-hidden className="size-4 text-emerald-400" /> : <CircleX aria-hidden className="size-4 text-amber-300" />}
+                        <span className={cn("inline-flex items-center gap-1.5 font-semibold", singleGood ? "text-ok-ink" : "text-flag-ink")}>
+                          {singleGood ? <CircleCheck aria-hidden className="size-4 text-clear" /> : <CircleX aria-hidden className="size-4 text-pause" />}
                           {s.kind === "decoy"
                             ? s.singleFlagged
                               ? `false positive (${s.singleCaughtEvents ?? 0}/${s.auditedEvents})`

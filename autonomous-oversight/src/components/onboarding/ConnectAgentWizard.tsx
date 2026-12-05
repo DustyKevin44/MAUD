@@ -102,14 +102,14 @@ function StepTitle({ n, title, icon: Icon }: { n: number; title: string; icon: t
   return (
     <h3 className="mb-3 flex items-center gap-3 text-lg font-semibold text-ink">
       <span className="grid size-8 place-items-center rounded-lg bg-series-1 text-base font-bold text-white">{n}</span>
-      <Icon aria-hidden className="size-5 text-sky-300" />
+      <Icon aria-hidden className="size-5 text-accent" />
       {title}
     </h3>
   );
 }
 
 const INPUT =
-  "w-full rounded-xl border border-line-strong bg-[#0b0f17] px-3 py-2.5 text-base text-ink outline-none focus:border-series-1";
+  "w-full rounded-xl border border-line-strong bg-code-bg px-3 py-2.5 text-base text-ink outline-none focus:border-series-1";
 
 type OnboardingPayload = {
   config: RollingStateConfig;
@@ -376,19 +376,19 @@ export function ConnectAgentWizard({
             {GUARDRAILS.map((g) => (
               <div
                 key={g.id}
-                className="flex flex-col gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/8 p-3 text-left"
+                className="flex flex-col gap-1 rounded-xl border border-ok-line bg-ok-bg/60 p-3 text-left"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-2 text-[15px] font-semibold text-ink">
                     <span
                       aria-hidden
-                      className="grid size-5 place-items-center rounded-md bg-emerald-500/20 text-[12px] font-black text-emerald-300"
+                      className="grid size-5 place-items-center rounded-md border border-ok-line bg-ok-bg text-[12px] font-black text-ok-ink"
                     >
                       ✓
                     </span>
                     {g.label}
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-200">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-ok-line bg-ok-bg px-2 py-0.5 text-[11px] font-semibold text-ok-ink">
                     <Lock aria-hidden className="size-3" />
                     {g.mode}
                   </span>
@@ -493,8 +493,8 @@ export function ConnectAgentWizard({
           )}
 
           {activeConfig.suspendedVendors.length > 0 ? (
-            <div className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3.5 py-2.5 text-[15px]">
-              <span className="font-semibold text-amber-200">Suspended vendors in rolling state: </span>
+            <div className="mt-3 rounded-xl border border-flag-line bg-flag-bg px-3.5 py-2.5 text-[15px]">
+              <span className="font-semibold text-flag-ink">Suspended vendors in rolling state: </span>
               <span className="text-ink">
                 {activeConfig.suspendedVendors.map((v) => `${v.name} (${v.ruleRef})`).join(", ")}
               </span>
@@ -540,12 +540,12 @@ export function ConnectAgentWizard({
           </div>
 
           {statusNote ? (
-            <p className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-[15px] text-emerald-100">
+            <p className="mt-3 rounded-lg border border-ok-line bg-ok-bg px-3 py-2 text-[15px] text-ok-ink">
               {statusNote}
             </p>
           ) : null}
           {errorMsg ? (
-            <p role="alert" className="mt-3 rounded-lg border border-amber-400/60 bg-amber-400/10 px-3 py-2 text-[15px] text-amber-100">
+            <p role="alert" className="mt-3 rounded-lg border border-flag-line bg-flag-bg px-3 py-2 text-[15px] text-flag-ink">
               {errorMsg}
             </p>
           ) : null}
@@ -580,7 +580,7 @@ export function ConnectAgentWizard({
           <div className="mb-4">
             <label className="block text-base font-medium text-ink-2" htmlFor="gw-base">
               <span className="inline-flex items-center gap-1.5">
-                <Globe aria-hidden className="size-4 text-sky-300" />
+                <Globe aria-hidden className="size-4 text-accent" />
                 Gateway base URL
               </span>
             </label>
@@ -600,9 +600,9 @@ export function ConnectAgentWizard({
               ) : null}
             </div>
             <p className="mt-1.5 text-[14px] text-ink-2">
-              Hooks POST to <code className="font-mono text-sky-100">{preUrl}</code>,{" "}
-              <code className="font-mono text-sky-100">{postUrl}</code> and{" "}
-              <code className="font-mono text-sky-100">{failureUrl}</code>
+              Hooks POST to <code className="font-mono text-ink">{preUrl}</code>,{" "}
+              <code className="font-mono text-ink">{postUrl}</code> and{" "}
+              <code className="font-mono text-ink">{failureUrl}</code>
             </p>
           </div>
 
@@ -647,7 +647,7 @@ export function ConnectAgentWizard({
           <details className="mb-4 rounded-xl border border-line bg-panel-2/40 p-3">
             <summary className="flex cursor-pointer items-center justify-between text-base font-medium text-ink-2">
               <span className="inline-flex items-center gap-2">
-                <SlidersHorizontal aria-hidden className="size-4 text-sky-300" />
+                <SlidersHorizontal aria-hidden className="size-4 text-accent" />
                 Hook options (timeout {effectiveTimeout}s · {failClosed ? "fail closed" : "fail open"} · matcher {effectiveMatcher})
               </span>
             </summary>
@@ -709,7 +709,7 @@ export function ConnectAgentWizard({
                 <li key={os} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-panel-2/60 px-3 py-2">
                   <span className="flex min-w-0 items-center gap-3">
                     <span className="w-28 shrink-0 text-base font-semibold text-ink">{OS_LABELS[os]}</span>
-                    <code className="break-all font-mono text-[15px] text-sky-100">{MANAGED_SETTINGS_PATHS[os]}</code>
+                    <code className="break-all font-mono text-[15px] text-ink">{MANAGED_SETTINGS_PATHS[os]}</code>
                   </span>
                   <CopyButton text={MANAGED_SETTINGS_PATHS[os]} />
                 </li>
@@ -718,21 +718,21 @@ export function ConnectAgentWizard({
           </div>
 
           <ul className="mt-4 flex flex-col gap-2 text-[15px]">
-            <li className="flex items-start gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2">
-              <Lock aria-hidden className="mt-0.5 size-5 shrink-0 text-emerald-400" />
+            <li className="flex items-start gap-2.5 rounded-xl border border-ok-line bg-ok-bg px-3 py-2">
+              <Lock aria-hidden className="mt-0.5 size-5 shrink-0 text-clear" />
               <span className="text-ink">
                 <b>The agent cannot switch off its own oversight.</b> <code className="font-mono">allowManagedHooksOnly</code> blocks user/project
                 hooks and <code className="font-mono">allowedHttpHookUrls</code> pins HTTP hooks to this gateway.
               </span>
             </li>
             <li className="flex items-start gap-2.5 rounded-xl border border-line bg-panel-2/60 px-3 py-2">
-              <Info aria-hidden className="mt-0.5 size-5 shrink-0 text-sky-300" />
+              <Info aria-hidden className="mt-0.5 size-5 shrink-0 text-accent" />
               <span className="text-ink">
                 <code className="font-mono">onFailure</code> needs Claude Code ≥ 2.1.295; <code className="font-mono">timeout</code> is in seconds.
               </span>
             </li>
             <li className="flex items-start gap-2.5 rounded-xl border border-line bg-panel-2/60 px-3 py-2">
-              <ShieldCheck aria-hidden className="mt-0.5 size-5 shrink-0 text-sky-300" />
+              <ShieldCheck aria-hidden className="mt-0.5 size-5 shrink-0 text-accent" />
               <span className="text-ink">
                 Gateway replies: <code className="font-mono">{"{}"}</code> = allow · <code className="font-mono">deny</code> = blocked ·{" "}
                 <code className="font-mono">ask</code> = human approval.

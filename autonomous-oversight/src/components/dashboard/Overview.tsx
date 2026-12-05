@@ -86,7 +86,7 @@ export function OutcomeCard({ outcomes, agents, days }: { outcomes: OutcomeCount
                 className={cn("flex h-full min-w-[6px] items-center rounded-[4px] px-2.5", p.fill)}
                 style={{ flexGrow: p.value, flexBasis: 0 }}
               >
-                {pct(p.value, total) >= 8 ? <span className="text-[14px] font-bold tabular-nums text-[#0a0d13]">{pctLabel(p.value, total)}</span> : null}
+                {pct(p.value, total) >= 8 ? <span className="text-[14px] font-bold tabular-nums text-on-fill">{pctLabel(p.value, total)}</span> : null}
               </div>
             ))}
         </div>

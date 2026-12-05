@@ -131,7 +131,7 @@ export function EscalationReviewBox({
             icon={busy === "denied" ? LoaderCircle : OctagonX}
             disabled={busy !== null}
             onClick={() => void submit("denied")}
-            className="border-rose-500/50 text-rose-200 hover:bg-rose-500/20"
+            className="border-block-line bg-block-bg text-block-ink hover:bg-block/20"
           >
             {busy === "denied" ? "Declining…" : "Decline"}
           </Button>

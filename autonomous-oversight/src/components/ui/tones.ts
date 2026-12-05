@@ -14,7 +14,7 @@ export const TONE_CHIP: Record<Tone, string> = {
   escalate: "border-flag-line bg-flag-bg text-flag-ink",
   allow: "border-ok-line bg-ok-bg text-ok-ink",
   detect: "border-detect-line bg-detect-bg text-detect-ink",
-  high: "border-orange-500/60 bg-orange-500/15 text-orange-100",
+  high: "border-high-line bg-high-bg text-high-ink",
   info: "border-accent-line bg-accent-wash text-accent",
   neutral: "border-line-strong bg-panel-3 text-ink-2",
   accent: "border-accent-line bg-accent-wash text-accent",
@@ -34,11 +34,11 @@ export const TONE_FILL: Record<Tone, string> = {
 
 /** Icon colour (icons may wear the status hue; text stays in text inks). */
 export const TONE_ICON: Record<Tone, string> = {
-  block: "text-red-400",
-  escalate: "text-amber-300",
-  allow: "text-emerald-400",
-  detect: "text-violet-300",
-  high: "text-orange-400",
+  block: "text-block",
+  escalate: "text-pause",
+  allow: "text-clear",
+  detect: "text-detect",
+  high: "text-high-ink",
   info: "text-accent",
   neutral: "text-ink-3",
   accent: "text-accent",

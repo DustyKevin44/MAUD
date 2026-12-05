@@ -40,7 +40,7 @@ export function LiveFeed({
           <LoaderCircle aria-hidden className="size-5 animate-spin" /> Loading…
         </p>
       ) : error && !entries.length ? (
-        <p className="rounded-xl border border-amber-400/50 bg-amber-400/10 p-3 text-base text-amber-100">{error}</p>
+        <p className="rounded-xl border border-flag-line bg-flag-bg p-3 text-base text-flag-ink">{error}</p>
       ) : !shown.length ? (
         <p className="rounded-xl border border-dashed border-line-strong p-4 text-base text-ink-2">
           No live hook traffic yet. Connect a Claude Code agent (tab 4) — its gate decisions and executed tool calls stream in here.
@@ -62,7 +62,7 @@ export function LiveFeed({
                     PostToolUse · executed
                   </Badge>
                 )}
-                <code className="truncate font-mono text-[15px] font-semibold text-sky-100">
+                <code className="truncate font-mono text-[15px] font-semibold text-ink">
                   {normalizeToolName(e.event?.toolName ?? "unknown")}
                 </code>
                 {e.totalLatencyMs != null ? <span className="text-[15px] text-ink-2">{fmtMs(e.totalLatencyMs)}</span> : null}

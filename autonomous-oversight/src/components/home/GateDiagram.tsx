@@ -24,7 +24,7 @@ function Connector({ className }: { className?: string }) {
 /** Abstract picture of the gate: no data, just how an action flows. */
 export function GateDiagram() {
   return (
-    <figure aria-label="How Oversight checks an action" className="relative rounded-[20px] border border-line bg-panel/80 p-5 shadow-[0_30px_80px_-30px_rgb(0_0_0/0.8)] backdrop-blur sm:p-6">
+    <figure aria-label="How Oversight checks an action" className="relative rounded-[20px] border border-line bg-panel/80 p-5 shadow-[var(--shadow-hero)] backdrop-blur sm:p-6">
       <div className="flex items-center gap-3 rounded-[12px] border border-line-strong bg-panel-2 px-4 py-3">
         <span className="grid size-9 place-items-center rounded-[10px] bg-accent-wash text-accent">
           <Bot aria-hidden className="size-5" />

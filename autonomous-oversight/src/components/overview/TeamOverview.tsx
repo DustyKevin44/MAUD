@@ -412,7 +412,7 @@ function UnreviewedColumn({
                           type="button"
                           disabled={busyId !== null}
                           onClick={() => onQuickReview(a, "denied")}
-                          className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-rose-500/50 bg-rose-500/10 px-3 py-1 text-[12.5px] font-semibold text-rose-200 transition-colors hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-block-line bg-block-bg px-3 py-1 text-[12.5px] font-semibold text-block-ink transition-colors hover:bg-block/20 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <OctagonX aria-hidden className="size-3.5" />
                           Decline
@@ -645,20 +645,20 @@ const RESULT_SQUARE: Record<GateDecisionKind, { label: string; icon: LucideIcon;
   ALLOWED: {
     label: "Pass",
     icon: CheckCircle2,
-    cls: "border-emerald-500/60 bg-emerald-500/15 shadow-[0_0_24px_-6px_rgba(16,185,129,0.45)]",
-    ink: "text-emerald-300",
+    cls: "border-ok-line bg-ok-bg shadow-[0_0_24px_-6px_rgba(16,185,129,0.3)]",
+    ink: "text-ok-ink",
   },
   ESCALATED: {
     label: "Review needed",
     icon: Hand,
-    cls: "border-amber-400/60 bg-amber-500/15 shadow-[0_0_24px_-6px_rgba(245,158,11,0.45)]",
-    ink: "text-amber-300",
+    cls: "border-flag-line bg-flag-bg shadow-[0_0_24px_-6px_rgba(245,158,11,0.3)]",
+    ink: "text-flag-ink",
   },
   BLOCKED: {
     label: "Declined",
     icon: OctagonX,
-    cls: "border-rose-500/60 bg-rose-500/15 shadow-[0_0_24px_-6px_rgba(244,63,94,0.45)]",
-    ink: "text-rose-300",
+    cls: "border-block-line bg-block-bg shadow-[0_0_24px_-6px_rgba(244,63,94,0.3)]",
+    ink: "text-block-ink",
   },
 };
 
@@ -670,13 +670,13 @@ function AuditStatusSquare({ play }: { play: PlaySquareState }) {
       <div
         role="status"
         aria-live="polite"
-        className="flex h-[84px] min-w-48 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-sky-400/50 bg-sky-500/12 px-3.5 text-center shadow-[0_0_24px_-6px_rgba(56,189,248,0.4)] transition-all duration-200"
+        className="flex h-[84px] min-w-48 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-accent-line bg-accent-wash px-3.5 text-center shadow-[0_0_24px_-6px_rgba(56,189,248,0.28)] transition-all duration-200"
       >
-        <div className="flex items-center gap-1.5 text-[14px] font-bold text-sky-200">
-          <LoaderCircle aria-hidden className="size-4 animate-spin text-sky-300" />
+        <div className="flex items-center gap-1.5 text-[14px] font-bold text-accent">
+          <LoaderCircle aria-hidden className="size-4 animate-spin text-accent" />
           <span>Auditing ({teamName(play.actor)})</span>
         </div>
-        <div className="text-[11.5px] font-medium tabular-nums text-sky-100/80">
+        <div className="text-[11.5px] font-medium tabular-nums text-ink-2">
           {play.index}/{play.total}
         </div>
       </div>

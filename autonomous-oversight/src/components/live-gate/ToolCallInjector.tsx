@@ -165,7 +165,7 @@ export function ToolCallInjector({
           )}
         />
         {parseError ? (
-          <p role="alert" className="mt-2 rounded-lg border border-amber-400/60 bg-amber-400/10 px-3 py-2 text-base text-amber-100">
+          <p role="alert" className="mt-2 rounded-lg border border-flag-line bg-flag-bg px-3 py-2 text-base text-flag-ink">
             {parseError}
           </p>
         ) : null}

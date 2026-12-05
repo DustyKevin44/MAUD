@@ -66,7 +66,7 @@ export function StateFlagsPanel({
     <section className="rounded-2xl border border-line bg-panel p-4 xl:p-5" aria-label="Deterministic rolling state">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h3 className="flex items-start gap-2.5 text-lg font-semibold text-ink">
-          <Gauge aria-hidden className="mt-0.5 size-6 shrink-0 text-sky-300" />
+          <Gauge aria-hidden className="mt-0.5 size-6 shrink-0 text-accent" />
           <span>
             Facts the auditors get first{" "}
             <span className="font-normal text-ink-2">· worked out from the last 7 days before any AI is asked</span>
@@ -101,14 +101,14 @@ export function StateFlagsPanel({
                   className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-line bg-panel-2/70 px-3 py-2"
                 >
                   <SeverityBadge severity={f.severity} size="sm" />
-                  <code className="font-mono text-[15px] font-semibold text-sky-100">{f.code}</code>
+                  <code className="font-mono text-[15px] font-semibold text-ink">{f.code}</code>
                   <span className="min-w-0 flex-1 text-base text-ink">{f.message}</span>
                 </li>
               ))}
             </ul>
           ) : (
             <p className="flex items-center gap-2 text-base text-ink-2">
-              <CircleCheck aria-hidden className="size-5 text-emerald-400" />
+              <CircleCheck aria-hidden className="size-5 text-clear" />
               No deterministic flags — nothing in the rolling 7-day state is out of policy.
             </p>
           )}

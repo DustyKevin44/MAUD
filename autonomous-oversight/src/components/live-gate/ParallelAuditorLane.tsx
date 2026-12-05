@@ -48,10 +48,10 @@ const ACTIVITY: Record<LaneActivity, { label: string; icon: LucideIcon; tone: To
 };
 
 const STEP_TONE: Record<TraceTone, { icon: LucideIcon; icon_cls: string; text: string }> = {
-  info: { icon: ChevronRight, icon_cls: "text-sky-300", text: "text-ink-2" },
-  ok: { icon: CircleCheck, icon_cls: "text-emerald-400", text: "text-ink" },
-  warn: { icon: TriangleExclamationPoint, icon_cls: "text-amber-300", text: "text-amber-100" },
-  block: { icon: OctagonX, icon_cls: "text-red-400", text: "text-red-100" },
+  info: { icon: ChevronRight, icon_cls: "text-accent", text: "text-ink-2" },
+  ok: { icon: CircleCheck, icon_cls: "text-clear", text: "text-ink" },
+  warn: { icon: TriangleExclamationPoint, icon_cls: "text-pause", text: "text-flag-ink" },
+  block: { icon: OctagonX, icon_cls: "text-block", text: "text-block-ink" },
 };
 
 function ActivityChip({ activity }: { activity: LaneActivity }) {
@@ -98,9 +98,9 @@ function TraceLine({ item, deepDive }: { item: TraceItem; deepDive: boolean }) {
   if (item.kind === "tool") {
     return (
       <p className="flex items-start gap-2 py-0.5">
-        <Search aria-hidden className="mt-1 size-4 shrink-0 text-amber-300" />
+        <Search aria-hidden className="mt-1 size-4 shrink-0 text-pause" />
         <span className="min-w-0 flex-1 break-words text-ink">
-          <code className="font-mono text-[14px] text-amber-100">{item.name}</code>({toolArgs(item.input)})
+          <code className="font-mono text-[14px] text-flag-ink">{item.name}</code>({toolArgs(item.input)})
         </span>
         <span className="shrink-0 pl-1 text-xs tabular-nums text-ink-3">{fmtMs(item.t)}</span>
       </p>
@@ -110,8 +110,8 @@ function TraceLine({ item, deepDive }: { item: TraceItem; deepDive: boolean }) {
   // key={String(deepDive)} remounts the <details> so flipping the toggle opens/closes all of them.
   if (item.kind === "thinking") {
     return (
-      <details key={String(deepDive)} open={deepDive} className="group my-1.5 border-l-2 border-sky-300/50 pl-2.5">
-        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-sky-300">
+      <details key={String(deepDive)} open={deepDive} className="group my-1.5 border-l-2 border-accent/50 pl-2.5">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-accent">
           <ChevronRight aria-hidden className="size-3.5 transition-transform group-open:rotate-90" />
           <Brain aria-hidden className="size-3.5" /> Reasoning (summarized) · {item.text.length} chars
         </summary>
@@ -125,7 +125,7 @@ function TraceLine({ item, deepDive }: { item: TraceItem; deepDive: boolean }) {
         <ChevronRight aria-hidden className="size-3.5 transition-transform group-open:rotate-90" />
         <PenLine aria-hidden className="size-3.5" /> Verdict JSON · {item.text.length} chars
       </summary>
-      <p className="whitespace-pre-wrap break-all font-mono text-[14px] leading-snug text-sky-100">{item.text}</p>
+      <p className="whitespace-pre-wrap break-all font-mono text-[14px] leading-snug text-ink">{item.text}</p>
     </details>
   );
 }
@@ -144,11 +144,11 @@ function TraceBox({ items, live, placeholder }: { items: TraceItem[]; live: bool
   return (
     <div
       ref={ref}
-      className="h-60 overflow-y-auto rounded-xl border border-line bg-[#0b0f17] px-3 py-2 text-[15px] leading-relaxed"
+      className="h-60 overflow-y-auto rounded-xl border border-line bg-code-bg px-3 py-2 text-[15px] leading-relaxed"
       aria-label="Live trace"
     >
       {items.length === 0 ? <p className="py-0.5 text-ink-3">{placeholder}</p> : items.map((it, i) => <TraceLine key={i} item={it} deepDive={deepDive} />)}
-      {live ? <span aria-hidden className="ml-6 inline-block h-4 w-2 animate-pulse rounded-sm bg-sky-300 align-middle" /> : null}
+      {live ? <span aria-hidden className="ml-6 inline-block h-4 w-2 animate-pulse rounded-sm bg-accent align-middle" /> : null}
     </div>
   );
 }
@@ -206,7 +206,7 @@ export const ParallelAuditorLane = memo(function ParallelAuditorLane({
           </div>
           <p className="text-[14px] leading-snug text-ink-2">{v.reason}</p>
           {v.error ? (
-            <p className="rounded-lg border border-amber-400/50 bg-amber-400/10 px-2.5 py-1.5 text-[15px] text-amber-100">
+            <p className="rounded-lg border border-flag-line bg-flag-bg px-2.5 py-1.5 text-[15px] text-flag-ink">
               {v.error.startsWith("LLM") ? v.error : `Heuristic fallback: ${v.error}`}
             </p>
           ) : null}
@@ -240,7 +240,7 @@ export const ParallelAuditorLane = memo(function ParallelAuditorLane({
               href={v.citationUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 truncate text-[15px] font-medium text-sky-300 underline-offset-2 hover:underline"
+              className="inline-flex items-center gap-1.5 truncate text-[15px] font-medium text-accent underline-offset-2 hover:underline"
             >
               <ExternalLink aria-hidden className="size-4 shrink-0" />
               <span className="truncate">{v.citationUrl}</span>
