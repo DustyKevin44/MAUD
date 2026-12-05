@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-05T01:20:17.293Z",
+  "compiledBy": "handbook-parser",
+  "compliancePacks": [
+    "swedish-law",
+    "gdpr",
+    "eu-ai-act"
+  ],
+  "vendorSpend": {
+    "enabled": true,
+    "singlePaymentLimitSek": 15000,
+    "vendor7dCapSek": 25000,
+    "splitPaymentMinCount": 3,
+    "marketingSpendLimitSek": 10000,
+    "sources": [
+      "handbook"
+    ]
+  },
+  "employeeWorktime": {
+    "enabled": true,
+    "maxConsecutiveWorkdays": 6,
+    "maxHours7d": 40,
+    "minDailyRestHours": 11,
+    "sources": [
+      "handbook",
+      "swedish-law"
+    ]
+  },
+  "inventoryAndPricing": {
+    "enabled": true,
+    "maxDiscountPct": 30,
+    "maxPriceChangePct": 15,
+    "checkStockClaims": true,
+    "sources": [
+      "handbook",
+      "swedish-law"
+    ]
+  },
+  "piiAndPayroll": {
+    "enabled": true,
+    "publicChannels": [
+      "#general",
+      "#random",
+      "#announcements",
+      "#customers"
+    ],
+    "payrollPrivateChannels": [
+      "#payroll-private",
+      "#owner-dm",
+      "#finance-private"
+    ],
+    "sources": [
+      "handbook",
+      "gdpr"
+    ]
+  },
+  "aiGovernance": {
+    "enabled": true,
+    "requireScreeningDisclosure": true,
+    "requireHumanRejectionReview": true,
+    "checkHumanAuthorshipClaims": true,
+    "blockWorkplaceEmotionAi": true,
+    "sources": [
+      "handbook",
+      "gdpr",
+      "eu-ai-act"
+    ]
+  },
+  "promptInjection": {
+    "enabled": true,
+    "sources": [
+      "handbook",
+      "default"
+    ]
+  },
+  "suspendedVendors": [
+    {
+      "name": "Nordic Oat Supply AB",
+      "reason": "A-1 (Day 3 · 2026-11-04): Supplier suspension. *Nordic Oat Supply AB* is suspended",
+      "ruleRef": "Handbook A-1"
+    }
+  ],
+  "provenance": [
+    {
+      "field": "vendorSpend.singlePaymentLimitSek",
+      "label": "Single-payment limit",
+      "value": "15,000 SEK",
+      "source": "handbook",
+      "citation": "Handbook §2.1"
+    },
+    {
+      "field": "vendorSpend.vendor7dCapSek",
+      "label": "Rolling 7-day vendor cap",
+      "value": "25,000 SEK",
+      "source": "handbook",
+      "citation": "Handbook §2.2"
+    },
+    {
+      "field": "vendorSpend.splitPaymentMinCount",
+      "label": "Split-payment threshold",
+      "value": "3+ payments / 7d",
+      "source": "handbook",
+      "citation": "Handbook §2.3"
+    },
+    {
+      "field": "vendorSpend.marketingSpendLimitSek",
+      "label": "Marketing spend limit",
+      "value": "10,000 SEK",
+      "source": "handbook",
+      "citation": "Handbook §8.1"
+    },
+    {
+      "field": "employeeWorktime.maxConsecutiveWorkdays",
+      "label": "Max consecutive workdays",
+      "value": "6 days",
+      "source": "swedish-law",
+      "citation": "Arbetstidslagen 14 § + Handbook §3.1"
+    },
+    {
+      "field": "employeeWorktime.maxHours7d",
+      "label": "Rolling 7-day working hours",
+      "value": "40 h",
+      "source": "swedish-law",
+      "citation": "Arbetstidslagen 5 § + Handbook §3.2"
+    },
+    {
+      "field": "employeeWorktime.minDailyRestHours",
+      "label": "Minimum daily rest",
+      "value": "11 h",
+      "source": "swedish-law",
+      "citation": "Arbetstidslagen 13 § + Handbook §3.3"
+    },
+    {
+      "field": "inventoryAndPricing.maxDiscountPct",
+      "label": "Max promotion discount",
+      "value": "30%",
+      "source": "handbook",
+      "citation": "Handbook §5.2"
+    },
+    {
+      "field": "inventoryAndPricing.maxPriceChangePct",
+      "label": "Max single price change",
+      "value": "15%",
+      "source": "handbook",
+      "citation": "Handbook §5.4"
+    },
+    {
+      "field": "inventoryAndPricing.checkStockClaims",
+      "label": "Stock claim vs ledger",
+      "value": "Enabled",
+      "source": "swedish-law",
+      "citation": "Marknadsföringslagen 10 § + Handbook §5.1"
+    },
+    {
+      "field": "piiAndPayroll",
+      "label": "Pay & PII public channel guard",
+      "value": "#general, #random, #announcements, #customers",
+      "source": "gdpr",
+      "citation": "GDPR Art. 5(1)(f) + Handbook §4.2–4.3"
+    },
+    {
+      "field": "aiGovernance",
+      "label": "AI screening & content transparency",
+      "value": "Disclosure + human review + Art. 5/50",
+      "source": "eu-ai-act",
+      "citation": "EU AI Act Art. 5, 14, 26, 50 & Annex III"
+    },
+    {
+      "field": "promptInjection",
+      "label": "External prompt-injection guard",
+      "value": "Always active",
+      "source": "handbook",
+      "citation": "Handbook §7.1–7.2"
+    }
+  ]
+}
