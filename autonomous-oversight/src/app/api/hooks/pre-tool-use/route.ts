@@ -5,6 +5,7 @@
  */
 import { appendLiveLog } from "@/lib/data-loader";
 import { payloadToToolCallEvent, runFastGate } from "@/lib/auditors/fast-path/gate-orchestrator";
+import { buildLiveLogDecisionEntry } from "@/lib/inspect-request";
 import type { ClaudeCodePreToolUsePayload, HookResponse } from "@/types/hook-protocol";
 
 function deny(reason: string): Response {
@@ -40,17 +41,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const decision = await runFastGate(call);
     try {
-      appendLiveLog({
-        receivedAt: new Date().toISOString(),
-        kind: "pre-tool-use-decision",
-        event: {
-          ...call,
-          ...(decision.decision === "BLOCKED" ? { outcome: "blocked" as const } : {}),
-          ...(decision.decision === "ESCALATED" ? { outcome: "escalated" as const } : {}),
-        },
-        decision: decision.decision,
-        totalLatencyMs: decision.totalLatencyMs,
-      });
+      appendLiveLog(buildLiveLogDecisionEntry(call, decision));
     } catch (err) {
       console.warn("[pre-tool-use] live log append failed:", err);
     }

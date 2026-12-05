@@ -46,7 +46,12 @@ export async function POST(request: Request): Promise<Response> {
           toolCall: call,
         });
         try {
-          const decision = await runFastGate(call, { forceOffline: req.forceOffline, observer: send, signal: abort.signal });
+          const decision = await runFastGate(call, {
+            forceOffline: req.forceOffline,
+            observer: send,
+            signal: abort.signal,
+            ...(req.reviewLevel ? { reviewLevel: req.reviewLevel } : {}),
+          });
           if (!abort.signal.aborted) logInspection(call, decision);
           send({ type: "decision", decision });
         } catch (err) {

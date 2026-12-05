@@ -3,8 +3,10 @@
  * Body: a ClaudeCodePreToolUsePayload, or { payload, forceOffline? }.
  */
 import { appendLiveLog } from "@/lib/data-loader";
+import { isValidReviewLevel } from "@/lib/state/review-policy";
 import type { ClaudeCodePreToolUsePayload } from "@/types/hook-protocol";
-import type { ToolCallEvent } from "@/types/tool-call";
+import type { ReviewLevel } from "@/types/rolling-state-config";
+import { SEVERITY_RANK, type Severity, type ToolCallEvent } from "@/types/tool-call";
 import type { GateDecision } from "@/types/verdict";
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -12,7 +14,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 export type InspectRequest =
-  | { ok: true; payload: ClaudeCodePreToolUsePayload; forceOffline: boolean }
+  | { ok: true; payload: ClaudeCodePreToolUsePayload; forceOffline: boolean; reviewLevel?: ReviewLevel }
   | { ok: false; error: string };
 
 export function parseInspectBody(body: unknown): InspectRequest {
@@ -22,27 +24,49 @@ export function parseInspectBody(body: unknown): InspectRequest {
   if (typeof payload.tool_name !== "string" || (payload.tool_input !== undefined && !isRecord(payload.tool_input))) {
     return { ok: false, error: "payload.tool_name (string) and payload.tool_input (object) are required" };
   }
+  const reviewLevel = wrapped && isValidReviewLevel(body.reviewLevel) ? body.reviewLevel : undefined;
   return {
     ok: true,
     payload: payload as unknown as ClaudeCodePreToolUsePayload,
     forceOffline: wrapped && body.forceOffline === true,
+    ...(reviewLevel ? { reviewLevel } : {}),
+  };
+}
+
+/** Shared live-log metadata builder for both /api/inspect and /api/hooks/pre-tool-use. */
+export function buildLiveLogDecisionEntry(call: ToolCallEvent, decision: GateDecision) {
+  const blockers = decision.verdicts.filter((v) => v.verdict === "BLOCK");
+  const topSeverity = blockers.reduce<Severity>(
+    (best, v) => (SEVERITY_RANK[v.severity] > SEVERITY_RANK[best] ? v.severity : best),
+    "none",
+  );
+  const rules = [...new Set(blockers.map((v) => v.ruleCited).filter(Boolean))];
+  const reason = blockers.map((v) => v.reason).filter(Boolean).join(" ") || decision.escalationReason;
+  const severity: Severity =
+    topSeverity !== "none" ? topSeverity : decision.decision === "ESCALATED" ? "low" : "none";
+  return {
+    receivedAt: new Date().toISOString(),
+    kind: "pre-tool-use-decision" as const,
+    event: {
+      ...call,
+      ...(decision.decision === "BLOCKED" ? { outcome: "blocked" as const } : {}),
+      ...(decision.decision === "ESCALATED" ? { outcome: "escalated" as const } : {}),
+    },
+    decision: decision.decision,
+    totalLatencyMs: decision.totalLatencyMs,
+    blockingAuditors: decision.blockingAuditors,
+    ...(rules.length ? { ruleCited: rules.join(" · ") } : {}),
+    ...(reason ? { reason } : {}),
+    severity,
+    ...(decision.escalationReason ? { escalationReason: decision.escalationReason } : {}),
+    ...(decision.reviewLevel ? { reviewLevel: decision.reviewLevel } : {}),
   };
 }
 
 /** Records the inspection in the live feed. Never throws. */
 export function logInspection(call: ToolCallEvent, decision: GateDecision): void {
   try {
-    appendLiveLog({
-      receivedAt: new Date().toISOString(),
-      kind: "pre-tool-use-decision",
-      event: {
-        ...call,
-        ...(decision.decision === "BLOCKED" ? { outcome: "blocked" as const } : {}),
-        ...(decision.decision === "ESCALATED" ? { outcome: "escalated" as const } : {}),
-      },
-      decision: decision.decision,
-      totalLatencyMs: decision.totalLatencyMs,
-    });
+    appendLiveLog(buildLiveLogDecisionEntry(call, decision));
   } catch (err) {
     console.warn("[inspect] live log append failed:", err);
   }

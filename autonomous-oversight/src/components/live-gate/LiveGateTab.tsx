@@ -12,7 +12,7 @@ import { FAST_AUDITOR_IDS } from "@/types/verdict";
 import { Badge } from "@/components/ui/Badge";
 import { fmtMs, prettyJson } from "@/components/shared/format";
 import type { DashboardLoadState } from "@/components/shared/load-state";
-import { useSetting } from "@/components/shared/settings";
+import { useReviewLevel, useSetting } from "@/components/shared/settings";
 import { ToolCallInjector } from "./ToolCallInjector";
 import { AuditorRaceTimeline, ParallelAuditorLane } from "./ParallelAuditorLane";
 import { StateFlagsPanel } from "./StateFlagsPanel";
@@ -84,6 +84,7 @@ export function LiveGateTab({
 }) {
   const [heuristicOnly] = useSetting("heuristicOnly");
   const [autoSend] = useSetting("autoSend");
+  const [reviewLevel] = useReviewLevel();
 
   const [presetId, setPresetId] = useState<string | null>(DEFAULT_PRESET.presetId);
   const [payloadText, setPayloadText] = useState<string>(() => prettyJson(DEFAULT_PRESET.payload));
@@ -158,7 +159,7 @@ export function LiveGateTab({
         const res = await fetch("/api/inspect/stream", {
           method: "POST",
           headers: { "content-type": "application/json", accept: "application/x-ndjson" },
-          body: JSON.stringify({ payload, forceOffline: heuristicOnly }),
+          body: JSON.stringify({ payload, forceOffline: heuristicOnly, reviewLevel }),
           signal: ctrl.signal,
         });
         if (!res.ok) throw new Error(await describeHttpError(res));
@@ -207,7 +208,7 @@ export function LiveGateTab({
         return { ok: false, error: message };
       }
     },
-    [stopTick, onDecision, heuristicOnly],
+    [stopTick, onDecision, heuristicOnly, reviewLevel],
   );
 
   const loadPreset = useCallback((id: string) => {
@@ -390,6 +391,8 @@ export function LiveGateTab({
             presetEdited={run.phase !== "idle" ? run.edited : false}
             revealComplete={!!decision}
             technical={decision ? <AuditorRaceTimeline decision={decision} /> : null}
+            existingReview={decision ? state.data?.humanReviews?.[decision.toolCall.eventId] : undefined}
+            onReviewed={() => onRefresh()}
           />
           {decision && decisionFooter ? decisionFooter(decision) : null}
         </section>

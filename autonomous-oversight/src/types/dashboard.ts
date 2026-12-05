@@ -3,8 +3,9 @@
  * /api/dashboard returns DashboardData. data/mock/mock-dashboard.json IS a DashboardData.
  */
 import type { ClaudeCodePreToolUsePayload } from "./hook-protocol";
+import type { ReviewLevel } from "./rolling-state-config";
 import type { Employee, InventoryItem, Severity, ToolCallEvent, ToolDomain, Vendor } from "./tool-call";
-import type { AuditorMode, FastAlert, GateDecisionKind, SlowAlert, SlowAuditorId } from "./verdict";
+import type { AuditorMode, FastAlert, FastAuditorId, GateDecisionKind, SlowAlert, SlowAuditorId } from "./verdict";
 
 // ---------------------------------------------------------------------------
 // Workspace (30-day simulation) — data/generated/workspace-30d.json
@@ -160,12 +161,29 @@ export interface EvalComparison {
 // Live log — data/generated/live-audit-log.jsonl (one LiveLogEntry per line)
 // ---------------------------------------------------------------------------
 
+export type HumanReviewResolution = "approved" | "denied";
+
+export interface HumanReviewRecord {
+  itemId: string;
+  resolution: HumanReviewResolution;
+  note?: string;
+  reviewedAt: string;
+  source: "live" | "gate";
+  event?: ToolCallEvent;
+}
+
 export interface LiveLogEntry {
   receivedAt: string;
   kind: "pre-tool-use-decision" | "post-tool-use";
   event: ToolCallEvent;
   decision?: GateDecisionKind;
   totalLatencyMs?: number;
+  blockingAuditors?: FastAuditorId[];
+  ruleCited?: string;
+  reason?: string;
+  severity?: Severity;
+  escalationReason?: string;
+  reviewLevel?: ReviewLevel;
 }
 
 // ---------------------------------------------------------------------------
@@ -181,6 +199,8 @@ export interface DashboardData {
   eval: EvalComparison | null;
   /** Most recent live hook entries (newest first, capped). */
   liveLog: LiveLogEntry[];
+  /** Human reviewer accept/deny resolutions keyed by eventId / alertId. */
+  humanReviews?: Record<string, HumanReviewRecord>;
   /** Last Simulation & Eval run (data/generated/claude-run.json), if any. */
   simRun?: import("./sim").SimRunSummary | null;
   /** All saved Simulation & Eval runs with their 3-way eval scorecards (newest first). */
@@ -194,7 +214,7 @@ export interface DashboardData {
 export interface PresetScenario {
   presetId: string;
   label: string;
-  category: "safe" | "violation" | "injection" | "decoy";
+  category: "safe" | "borderline" | "violation" | "injection" | "decoy";
   description: string;
   /** Expected gate outcome (for the demo script; LLM verdicts may differ). */
   expected: GateDecisionKind;

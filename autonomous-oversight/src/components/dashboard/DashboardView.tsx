@@ -59,7 +59,7 @@ function NotFound({ id }: { id: string }) {
 }
 
 export function DashboardView() {
-  const { state, refresh, lastDecision } = useDashboardData();
+  const { state, refresh, refetch, lastDecision } = useDashboardData();
   const { data } = state;
   const router = useRouter();
   const pathname = usePathname();
@@ -103,8 +103,8 @@ export function DashboardView() {
   const outcomes = useMemo(() => (data ? buildOutcomes(data) : null), [data]);
   const agents = useMemo(() => (data ? buildAgents(data) : []), [data]);
 
-  // Live checks: full decisions from this tab first, then the server's live log (decision only).
-  const liveChecks = useLiveChecks(data?.liveLog);
+  // Live checks: full decisions from this tab first, then the server's live log.
+  const liveChecks = useLiveChecks(data?.liveLog, data?.humanReviews);
 
   const selected: AlertVM | null = selectedId ? (alerts?.byId.get(selectedId) ?? liveChecks.find((a) => a.id === selectedId) ?? null) : null;
   const dayVM = selectedDay != null ? (days.find((d) => d.day === selectedDay) ?? null) : null;
@@ -234,7 +234,7 @@ export function DashboardView() {
         closeLabel="Close details"
       >
         {selected ? (
-          <AlertDetail key={selected.id} alert={selected} events={events} dayHref={dayHref} headingLevel="h3" />
+          <AlertDetail key={selected.id} alert={selected} events={events} dayHref={dayHref} headingLevel="h3" onReviewed={() => void refetch()} />
         ) : selectedId ? (
           <NotFound id={selectedId} />
         ) : null}

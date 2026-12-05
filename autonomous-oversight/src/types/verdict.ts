@@ -2,6 +2,7 @@
  * LOCKED CONTRACT (Phase 1) — auditor verdicts, gate decisions and alerts.
  */
 import type { HookResponse } from "./hook-protocol";
+import type { ReviewLevel } from "./rolling-state-config";
 import type { RollingStateEngine, RollingStateSnapshot, Severity, ToolCallEvent } from "./tool-call";
 
 export type FastAuditorId = "handbook" | "legal" | "eu-ai-act";
@@ -76,6 +77,10 @@ export interface GateDecision {
   hookResponse: HookResponse;
   toolCall: ToolCallEvent;
   evaluatedAt: string;
+  /** Active review-range setting when evaluated. */
+  reviewLevel?: ReviewLevel;
+  /** Plain-language note when escalated by handbook policy or proactive review range. */
+  escalationReason?: string;
 }
 
 /** Contract for src/lib/auditors/fast-path/gate-orchestrator.ts#runFastGate. */
@@ -90,6 +95,8 @@ export interface FastGateOptions {
    * Batch scripts ingest explicitly with the gate's outcome.
    */
   ingestAfter?: boolean;
+  /** Override the active oversight review level (defaults to disk config or "standard"). */
+  reviewLevel?: ReviewLevel;
 }
 
 // ---------------------------------------------------------------------------

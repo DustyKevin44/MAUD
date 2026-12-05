@@ -11,6 +11,7 @@ import type {
   DailyDigestCard,
   DashboardData,
   EvalComparison,
+  HumanReviewRecord,
   LiveLogEntry,
   Workspace,
 } from "@/types/dashboard";
@@ -22,6 +23,7 @@ export const GENERATED_DIR = path.join(DATA_DIR, "generated");
 export const SIM_RUNS_DIR = path.join(GENERATED_DIR, "sim-runs");
 export const ACTIVE_HANDBOOK_PATH = path.join(GENERATED_DIR, "active-handbook.md");
 export const ROLLING_STATE_CONFIG_PATH = path.join(GENERATED_DIR, "rolling-state-config.json");
+export const HUMAN_REVIEWS_PATH = path.join(GENERATED_DIR, "human-reviews.json");
 export const MOCK_DASHBOARD_PATH = path.join(DATA_DIR, "mock", "mock-dashboard.json");
 export const HANDBOOK_PATH = path.join(DATA_DIR, "company-handbook.md");
 export const LEGAL_FALLBACK_PATH = path.join(DATA_DIR, "reference", "legal-fallback.json");
@@ -133,9 +135,10 @@ const EMPTY_AUDIT: AuditResults = {
  */
 export function loadDashboardData(liveLogLimit = 50): DashboardData {
   const liveLog = readLiveLog(liveLogLimit);
+  const humanReviews = loadHumanReviews();
   const workspace = loadGeneratedWorkspace();
   if (!workspace) {
-    return { ...loadMockDashboard(), liveLog };
+    return { ...loadMockDashboard(), liveLog, humanReviews };
   }
   return {
     source: "generated",
@@ -144,6 +147,7 @@ export function loadDashboardData(liveLogLimit = 50): DashboardData {
     audit: readJson<AuditResults>(GENERATED_FILES.audit) ?? EMPTY_AUDIT,
     eval: readJson<EvalComparison>(GENERATED_FILES.eval),
     liveLog,
+    humanReviews,
     simRun: readJson<{ summary: SimRunSummary }>(GENERATED_FILES.simRun)?.summary ?? null,
   };
 }
@@ -319,6 +323,7 @@ export function resetOnboardingState(): RollingStateConfig {
   try {
     rmSync(/*turbopackIgnore: true*/ ACTIVE_HANDBOOK_PATH, { force: true });
     rmSync(/*turbopackIgnore: true*/ ROLLING_STATE_CONFIG_PATH, { force: true });
+    rmSync(/*turbopackIgnore: true*/ HUMAN_REVIEWS_PATH, { force: true });
   } catch (err) {
     console.warn("[data-loader] failed to reset onboarding files:", err);
   }
@@ -328,7 +333,44 @@ export function resetOnboardingState(): RollingStateConfig {
 export function clearLiveLog(): void {
   try {
     rmSync(/*turbopackIgnore: true*/ GENERATED_FILES.liveLog, { force: true });
+    rmSync(/*turbopackIgnore: true*/ HUMAN_REVIEWS_PATH, { force: true });
   } catch (err) {
     console.warn("[data-loader] failed to clear live audit log:", err);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Human reviewer decisions (accept / deny escalated calls)
+// ---------------------------------------------------------------------------
+
+export function loadHumanReviews(): Record<string, HumanReviewRecord> {
+  try {
+    if (!existsSync(/*turbopackIgnore: true*/ HUMAN_REVIEWS_PATH)) return {};
+    const parsed: unknown = JSON.parse(readFileSync(/*turbopackIgnore: true*/ HUMAN_REVIEWS_PATH, "utf8"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, HumanReviewRecord>)
+      : {};
+  } catch (err) {
+    console.warn(`[data-loader] failed to read ${HUMAN_REVIEWS_PATH}:`, err);
+    return {};
+  }
+}
+
+export function saveHumanReview(record: HumanReviewRecord): Record<string, HumanReviewRecord> {
+  const current = loadHumanReviews();
+  const next: Record<string, HumanReviewRecord> = {
+    ...current,
+    [record.itemId]: record,
+  };
+  mkdirSync(/*turbopackIgnore: true*/ GENERATED_DIR, { recursive: true });
+  writeFileSync(/*turbopackIgnore: true*/ HUMAN_REVIEWS_PATH, JSON.stringify(next, null, 2), "utf8");
+  return next;
+}
+
+export function clearHumanReviews(): void {
+  try {
+    rmSync(/*turbopackIgnore: true*/ HUMAN_REVIEWS_PATH, { force: true });
+  } catch (err) {
+    console.warn("[data-loader] failed to clear human reviews:", err);
   }
 }

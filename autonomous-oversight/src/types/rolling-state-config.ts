@@ -6,6 +6,13 @@ import type { CompliancePack } from "./dashboard";
 
 export type RollingStateSource = "handbook" | "swedish-law" | "gdpr" | "eu-ai-act" | "default";
 
+export type ReviewLevel =
+  | "all-tool-calls"
+  | "sensitive-actions"
+  | "standard"
+  | "high-risk-only"
+  | "highest-risk";
+
 export interface RollingStateProvenanceItem {
   field: string;
   label: string;
@@ -20,6 +27,8 @@ export interface RollingStateConfig {
   compiledBy: "default" | "handbook-parser" | "claude";
   /** When true, getLiveStateEngine starts empty (0 prior events, no 3-day café seed). */
   freshRollingState?: boolean;
+  /** How often non-illegal tool calls must be escalated for human review ("standard" default). */
+  reviewLevel?: ReviewLevel;
   compliancePacks: CompliancePack[];
   vendorSpend: {
     enabled: boolean;

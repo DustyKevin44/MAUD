@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Ban, LoaderCircle, RotateCcw, WifiOff } from "lucide-react";
 import type { DashboardData } from "@/types/dashboard";
+import { getReviewLevelMeta } from "@/lib/state/review-policy";
 import type { RollingStateConfig, RollingStateSource } from "@/types/rolling-state-config";
 import { cn } from "@/components/ui/cn";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -100,7 +101,8 @@ export function RulesPanel({ data, active }: { data: DashboardData; active: bool
             <p className="mb-3 text-[13px] text-ink-3">
               {load.isCustom ? "Custom handbook applied" : "Default handbook"} · compiled by {COMPILED_BY[load.config.compiledBy]} ·{" "}
               {fmtWhen(load.config.generatedAt)} · packs:{" "}
-              {load.config.compliancePacks.length ? load.config.compliancePacks.map((p) => PACK_LABEL[p] ?? p).join(", ") : "none"}
+              {load.config.compliancePacks.length ? load.config.compliancePacks.map((p) => PACK_LABEL[p] ?? p).join(", ") : "none"} ·{" "}
+              review range: <span className="font-semibold text-ink-2">{getReviewLevelMeta(load.config.reviewLevel).label}</span>
             </p>
             {load.config.provenance.length ? (
               <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

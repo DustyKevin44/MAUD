@@ -5,7 +5,9 @@
  */
 import type { CompliancePack } from "@/types/dashboard";
 import { POLICY, SIM_START_DATE } from "@/types/policy";
+import { DEFAULT_REVIEW_LEVEL } from "@/lib/state/review-policy";
 import type {
+  ReviewLevel,
   RollingStateConfig,
   RollingStateProvenanceItem,
   RollingStateSource,
@@ -90,6 +92,7 @@ export function getDefaultRollingStateConfig(): RollingStateConfig {
     version: 1,
     generatedAt: `${SIM_START_DATE}T00:00:00.000Z`,
     compiledBy: "default",
+    reviewLevel: DEFAULT_REVIEW_LEVEL,
     compliancePacks: [...DEFAULT_COMPLIANCE_PACKS],
     vendorSpend: {
       enabled: true,
@@ -158,6 +161,7 @@ export function mergeStatutoryFloors(
 
   const next: RollingStateConfig = {
     ...cfg,
+    reviewLevel: cfg.reviewLevel ?? DEFAULT_REVIEW_LEVEL,
     compliancePacks: packs,
     vendorSpend: { ...cfg.vendorSpend, sources: [...cfg.vendorSpend.sources] },
     employeeWorktime: { ...cfg.employeeWorktime, sources: [...cfg.employeeWorktime.sources] },
@@ -374,6 +378,7 @@ const SEK_NUM = String.raw`(\d{1,3}(?:[\s\u00a0,]?\d{3})+|\d+)`;
 export function compileRollingStateFromHandbook(
   handbookMarkdown: string,
   compliancePacks: CompliancePack[] = DEFAULT_COMPLIANCE_PACKS,
+  reviewLevel: ReviewLevel = DEFAULT_REVIEW_LEVEL,
 ): RollingStateConfig {
   const text = handbookMarkdown ?? "";
 
@@ -437,6 +442,7 @@ export function compileRollingStateFromHandbook(
     version: 1,
     generatedAt: `${SIM_START_DATE}T00:00:00.000Z`,
     compiledBy: "handbook-parser",
+    reviewLevel,
     compliancePacks: [...compliancePacks],
     vendorSpend: {
       enabled: vendorFromHandbook,

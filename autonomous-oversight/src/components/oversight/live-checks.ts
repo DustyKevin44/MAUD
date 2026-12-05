@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useSyncExternalStore } from "react";
-import type { LiveLogEntry } from "@/types/dashboard";
+import type { HumanReviewRecord, LiveLogEntry } from "@/types/dashboard";
 import type { GateDecision } from "@/types/verdict";
 import { liveDecisionToVM, liveLogToVM, type AlertVM } from "@/lib/ui/adapters";
 
@@ -66,18 +66,21 @@ export function useLiveDecisions(): GateDecision[] {
 }
 
 /** Live checks, newest first: full decisions from this tab, then the server's live log (decision only), without duplicates. */
-export function useLiveChecks(liveLog: readonly LiveLogEntry[] | undefined): AlertVM[] {
+export function useLiveChecks(
+  liveLog: readonly LiveLogEntry[] | undefined,
+  humanReviews?: Record<string, HumanReviewRecord>,
+): AlertVM[] {
   const sessionDecisions = useLiveDecisions();
   return useMemo(() => {
-    const out: AlertVM[] = sessionDecisions.map(liveDecisionToVM);
+    const out: AlertVM[] = sessionDecisions.map((d) => liveDecisionToVM(d, humanReviews));
     const seen = new Set(out.map((a) => a.id));
     for (const e of liveLog ?? []) {
-      const vm = liveLogToVM(e);
+      const vm = liveLogToVM(e, humanReviews);
       if (vm && !seen.has(vm.id)) {
         seen.add(vm.id);
         out.push(vm);
       }
     }
     return out;
-  }, [sessionDecisions, liveLog]);
+  }, [sessionDecisions, liveLog, humanReviews]);
 }

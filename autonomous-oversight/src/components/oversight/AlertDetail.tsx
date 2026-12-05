@@ -6,6 +6,7 @@ import { Eyebrow } from "@/components/ui/Card";
 import { fmtDays, fmtMs, fmtTimestamp } from "@/components/shared/format";
 import { agentName, type AlertVM, type EventIndex } from "@/lib/ui/adapters";
 import { EventLine, EvidenceList, RawJsonButton } from "./EvidenceList";
+import { EscalationReviewBox } from "./EscalationReviewBox";
 import { MARKER_LABEL, Marker, SeverityChip, StatusPill } from "./pills";
 import { fmtWhen } from "./time";
 
@@ -37,6 +38,7 @@ export function AlertDetail({
   headingLevel = "h2",
   simple = false,
   fullHref,
+  onReviewed,
 }: {
   alert: AlertVM;
   events: EventIndex;
@@ -45,6 +47,7 @@ export function AlertDetail({
   /** Team view: plain sections only. Evidence, raw records and timing live in the tech view (`fullHref`). */
   simple?: boolean;
   fullHref?: string;
+  onReviewed?: () => void;
 }) {
   const Heading = headingLevel;
   // The action itself is shown under "What happened"; evidence lists the other events behind the decision.
@@ -130,6 +133,19 @@ export function AlertDetail({
 
       <Section title={alert.source === "review" ? "Recommendation" : "What happens now"}>
         <p className="text-[14px] text-ink">{alert.outcome}</p>
+        {(alert.status === "paused" || alert.status === "blocked") && alert.source !== "review" ? (
+          <div className="mt-3">
+            <EscalationReviewBox
+              key={alert.id}
+              itemId={alert.id}
+              decision={alert.status === "blocked" ? "BLOCKED" : "ESCALATED"}
+              source={alert.source === "live" ? "live" : "gate"}
+              event={alert.action}
+              existingReview={alert.humanReview}
+              onReviewed={() => onReviewed?.()}
+            />
+          </div>
+        ) : null}
         {alert.hydration ? (
           <p className="mt-2 flex items-start gap-2 text-[13px] text-ink-2">
             {alert.hydration.verified ? (

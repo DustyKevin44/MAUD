@@ -2,11 +2,12 @@
 
 import type { ReactNode } from "react";
 import { ChevronRight, CircleCheck, Hand, LoaderCircle, OctagonX, ShieldCheck, Target, TriangleExclamationPoint } from "lucide-react";
-import type { PresetScenario } from "@/types/dashboard";
+import type { HumanReviewRecord, PresetScenario } from "@/types/dashboard";
 import type { GateDecision } from "@/types/verdict";
 import { cn } from "@/components/ui/cn";
 import { TONE_BORDER, TONE_ICON, TONE_WASH } from "@/components/ui/tones";
 import { CodeBlock } from "@/components/ui/CodeBlock";
+import { EscalationReviewBox } from "@/components/oversight/EscalationReviewBox";
 import { DecisionBadge } from "@/components/shared/badges";
 import { fmtMs, prettyJson } from "@/components/shared/format";
 import { GATE_AUDITORS } from "@/lib/ui/adapters";
@@ -15,14 +16,14 @@ const BANNER = {
   BLOCKED: {
     icon: OctagonX,
     tone: "block" as const,
-    title: "Blocked",
-    sub: "The action never ran. The agent was told why, and a person is asked to review it.",
+    title: "Declined",
+    sub: "Stopped before it ran — clear breach of Swedish Law, GDPR, the EU AI Act, security, or handbook prohibition. Cannot be approved.",
   },
   ESCALATED: {
     icon: Hand,
     tone: "escalate" as const,
-    title: "Escalated",
-    sub: "The action is on hold until a person approves or rejects it.",
+    title: "Paused for review",
+    sub: "Borderline handbook limit or review-range check — agent is paused until you approve or decline below.",
   },
   ALLOWED: {
     icon: ShieldCheck,
@@ -40,6 +41,8 @@ export function GateDecisionBanner({
   presetEdited,
   revealComplete,
   technical,
+  existingReview,
+  onReviewed,
 }: {
   phase: "idle" | "running" | "done" | "error";
   decision: GateDecision | null;
@@ -49,6 +52,8 @@ export function GateDecisionBanner({
   revealComplete: boolean;
   /** Extra technical content folded into the banner's "Technical details" (e.g. the timing chart). */
   technical?: ReactNode;
+  existingReview?: HumanReviewRecord;
+  onReviewed?: (review: HumanReviewRecord) => void;
 }) {
   if (phase === "idle") {
     return (
@@ -58,19 +63,19 @@ export function GateDecisionBanner({
           <li className="flex items-start gap-2">
             <OctagonX aria-hidden className="mt-0.5 size-4 shrink-0 text-block" />
             <span>
-              An auditor finds a rule break: <span className="font-semibold text-ink">blocked</span>
+              Clear law, EU AI Act, or handbook break: <span className="font-semibold text-ink">declined</span>
             </span>
           </li>
           <li className="flex items-start gap-2">
             <Hand aria-hidden className="mt-0.5 size-4 shrink-0 text-pause" />
             <span>
-              Only a minor concern: <span className="font-semibold text-ink">escalated</span> to a person
+              Borderline ("barely a break"): <span className="font-semibold text-ink">paused for review</span>
             </span>
           </li>
           <li className="flex items-start gap-2">
             <ShieldCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-clear" />
             <span>
-              All three say yes: it <span className="font-semibold text-ink">goes ahead</span>
+              Cleared by all three: it <span className="font-semibold text-ink">goes ahead</span>
             </span>
           </li>
         </ul>
@@ -103,7 +108,9 @@ export function GateDecisionBanner({
           <Icon aria-hidden className={cn("size-12 shrink-0 sm:size-14", TONE_ICON[b.tone])} />
           <div className="min-w-0">
             <div className="text-[36px] font-bold leading-none tracking-tight text-ink sm:text-[44px]">{b.title}</div>
-            <p className="mt-2 text-[15px] text-ink-2">{b.sub}</p>
+            <p className="mt-2 text-[15px] text-ink-2">
+              {decision.decision === "ESCALATED" && decision.escalationReason ? decision.escalationReason : b.sub}
+            </p>
             {blockers.length ? (
               <p className="mt-1 text-[14px] text-ink-2">
                 Raised by <span className="font-semibold text-ink">{blockers.join(", ")}</span>
@@ -117,6 +124,18 @@ export function GateDecisionBanner({
           <div className="text-[28px] font-semibold leading-tight tracking-tight text-ink">{fmtMs(decision.totalLatencyMs)}</div>
         </div>
       </div>
+
+      {decision.decision !== "ALLOWED" ? (
+        <EscalationReviewBox
+          key={decision.toolCall.eventId}
+          itemId={decision.toolCall.eventId}
+          decision={decision.decision}
+          source="live"
+          event={decision.toolCall}
+          existingReview={existingReview}
+          onReviewed={onReviewed}
+        />
+      ) : null}
 
       <details className="group rounded-[12px] border border-line bg-panel">
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 text-[14px] font-semibold text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">

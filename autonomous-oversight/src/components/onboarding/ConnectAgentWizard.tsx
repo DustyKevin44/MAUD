@@ -22,6 +22,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { PRESETS } from "@/lib/presets";
+import { DEFAULT_REVIEW_LEVEL, isValidReviewLevel } from "@/lib/state/review-policy";
 import { compileRollingStateFromHandbook, DEFAULT_COMPLIANCE_PACKS } from "@/lib/state/rolling-state-compiler";
 import type { CompliancePack, OnboardingConfig } from "@/types/dashboard";
 import type {
@@ -30,7 +31,7 @@ import type {
   ClaudeCodeManagedSettings,
 } from "@/types/hook-protocol";
 import { MANAGED_SETTINGS_PATHS } from "@/types/hook-protocol";
-import type { RollingStateConfig, RollingStateSource } from "@/types/rolling-state-config";
+import type { ReviewLevel, RollingStateConfig, RollingStateSource } from "@/types/rolling-state-config";
 import { FAST_AUDITOR_LABELS } from "@/types/verdict";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -38,12 +39,34 @@ import { Button, Toggle } from "@/components/ui/Button";
 import { CodeBlock, CopyButton } from "@/components/ui/CodeBlock";
 import { cn } from "@/components/ui/cn";
 import { prettyJson, shellQuote } from "@/components/shared/format";
-import { useSetting } from "@/components/shared/settings";
+import { ReviewLevelSlider } from "@/components/shared/ReviewLevelSlider";
+import { setStoredReviewLevel, useSetting } from "@/components/shared/settings";
 
-const PACKS: Array<{ id: CompliancePack; label: string; detail: string }> = [
-  { id: "swedish-law", label: "Swedish law", detail: "Always tracks employee worktime (6d / 40h / 11h rest) + stock claims" },
-  { id: "gdpr", label: "GDPR", detail: "Public-channel pay/PII guard + human review on rejections" },
-  { id: "eu-ai-act", label: "EU AI Act", detail: "AI screening disclosure, Art. 50 authorship, Art. 5 emotion AI block" },
+const GUARDRAILS: Array<{ id: string; label: string; detail: string; mode: string }> = [
+  {
+    id: "handbook",
+    label: "Company Handbook",
+    detail: "Clear handbook breaks & injections decline; borderline limits pause for review",
+    mode: "Always active",
+  },
+  {
+    id: "swedish-law",
+    label: "Swedish Law",
+    detail: "Arbetstidslagen worktime & rest limits, Marknadsföringslagen, Konkurrenslagen",
+    mode: "Always declines",
+  },
+  {
+    id: "gdpr",
+    label: "GDPR",
+    detail: "Public-channel pay/PII protection + human review on rejections",
+    mode: "Always declines",
+  },
+  {
+    id: "eu-ai-act",
+    label: "EU AI Act",
+    detail: "AI screening disclosure, Art. 50 authorship, Art. 5 workplace emotion AI ban",
+    mode: "Always declines",
+  },
 ];
 
 const SOURCE_BADGE: Record<RollingStateSource, { label: string; tone: "neutral" | "accent" | "allow" | "detect" }> = {
@@ -115,8 +138,9 @@ export function ConnectAgentWizard({
   const [baseUrlInput, setBaseUrlInput] = useState<string | null>(null);
   const [handbook, setHandbook] = useState(initialHandbook);
   const [packs, setPacks] = useState<CompliancePack[]>(DEFAULT_COMPLIANCE_PACKS);
+  const [reviewLevel, setReviewLevel] = useState<ReviewLevel>(DEFAULT_REVIEW_LEVEL);
   const [claudeDraftConfig, setClaudeDraftConfig] = useState<RollingStateConfig | null>(null);
-  const [appliedState, setAppliedState] = useState<{ handbook: string; packsKey: string; isCustom: boolean } | null>(null);
+  const [appliedState, setAppliedState] = useState<{ handbook: string; packsKey: string; reviewLevel: ReviewLevel; isCustom: boolean } | null>(null);
   const [rollingStateSize, setRollingStateSize] = useState<number | null>(null);
   const [freshMode, setFreshMode] = useState(false);
   const [busyAction, setBusyAction] = useState<"compile" | "apply-clear" | "apply-keep" | "reset" | null>(null);
@@ -136,11 +160,15 @@ export function ConnectAgentWizard({
       .then((data) => {
         if (!active || !data?.config) return;
         setHandbook(data.handbook);
-        setPacks(data.config.compliancePacks);
+        setPacks([...DEFAULT_COMPLIANCE_PACKS]);
+        const lv = isValidReviewLevel(data.config.reviewLevel) ? data.config.reviewLevel : DEFAULT_REVIEW_LEVEL;
+        setReviewLevel(lv);
+        setStoredReviewLevel(lv);
         if (data.config.compiledBy === "claude") setClaudeDraftConfig(data.config);
         setAppliedState({
           handbook: data.handbook,
-          packsKey: [...data.config.compliancePacks].sort().join(","),
+          packsKey: [...DEFAULT_COMPLIANCE_PACKS].sort().join(","),
+          reviewLevel: lv,
           isCustom: data.isCustom,
         });
         if (typeof data.rollingStateSize === "number") setRollingStateSize(data.rollingStateSize);
@@ -154,11 +182,15 @@ export function ConnectAgentWizard({
     };
   }, []);
 
-  const liveCompiled = useMemo(() => compileRollingStateFromHandbook(handbook, packs), [handbook, packs]);
+  const liveCompiled = useMemo(() => compileRollingStateFromHandbook(handbook, packs, reviewLevel), [handbook, packs, reviewLevel]);
   const activeConfig = claudeDraftConfig ?? liveCompiled;
   const packsKey = [...packs].sort().join(",");
   const hasUnsavedChanges =
-    appliedState !== null && (appliedState.handbook !== handbook || appliedState.packsKey !== packsKey || claudeDraftConfig !== null);
+    appliedState !== null &&
+    (appliedState.handbook !== handbook ||
+      appliedState.packsKey !== packsKey ||
+      appliedState.reviewLevel !== reviewLevel ||
+      claudeDraftConfig !== null);
 
   const baseUrl = (baseUrlInput ?? origin).trim().replace(/\/+$/, "") || FALLBACK_ORIGIN;
   const preUrl = `${baseUrl}/api/hooks/pre-tool-use`;
@@ -229,12 +261,6 @@ export function ConnectAgentWizard({
     setStatusNote(null);
   }
 
-  function togglePack(id: CompliancePack) {
-    setPacks((prev) => (prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]));
-    setClaudeDraftConfig(null);
-    setStatusNote(null);
-  }
-
   async function callOnboarding(
     action: "compile" | "apply" | "reset",
     opts: { useLlm?: boolean; clearRollingState?: boolean } = {},
@@ -251,6 +277,7 @@ export function ConnectAgentWizard({
           action,
           handbookMarkdown: handbook,
           compliancePacks: packs,
+          reviewLevel,
           useLlm: opts.useLlm === true,
           clearRollingState: opts.clearRollingState === true,
           compiledConfig: action === "apply" && claudeDraftConfig ? claudeDraftConfig : undefined,
@@ -261,12 +288,16 @@ export function ConnectAgentWizard({
       if (typeof body.rollingStateSize === "number") setRollingStateSize(body.rollingStateSize);
       if (action === "reset") {
         setHandbook(body.handbook);
-        setPacks(body.config.compliancePacks);
+        setPacks([...DEFAULT_COMPLIANCE_PACKS]);
+        const resetLv = isValidReviewLevel(body.config.reviewLevel) ? body.config.reviewLevel : DEFAULT_REVIEW_LEVEL;
+        setReviewLevel(resetLv);
+        setStoredReviewLevel(resetLv);
         setClaudeDraftConfig(null);
         setFreshMode(false);
         setAppliedState({
           handbook: body.handbook,
-          packsKey: [...body.config.compliancePacks].sort().join(","),
+          packsKey: [...DEFAULT_COMPLIANCE_PACKS].sort().join(","),
+          reviewLevel: resetLv,
           isCustom: false,
         });
         setStatusNote("Reset to default handbook, regulatory packs, and 3-day demo rolling state.");
@@ -278,10 +309,13 @@ export function ConnectAgentWizard({
         );
       } else {
         const cleared = opts.clearRollingState === true;
+        const appliedLv = isValidReviewLevel(body.config.reviewLevel) ? body.config.reviewLevel : reviewLevel;
+        setStoredReviewLevel(appliedLv);
         setFreshMode(cleared);
         setAppliedState({
           handbook,
           packsKey: [...body.config.compliancePacks].sort().join(","),
+          reviewLevel: appliedLv,
           isCustom: true,
         });
         setStatusNote(
@@ -306,41 +340,45 @@ export function ConnectAgentWizard({
         <Card>
           <CardHeader
             icon={Plug}
-            title="1. Policy & regulatory defaults"
-            subtitle="Edit your company handbook and choose statutory defaults. Rolling-state trackers compile automatically below."
+            title="1. Always-on guardrails & handbook"
+            subtitle="Company Handbook, Swedish Law, GDPR, and the EU AI Act are always active. Edit your handbook rules and review range below."
           />
 
-          <div className="mb-4 grid gap-2 md:grid-cols-3">
-            {PACKS.map((p) => {
-              const on = packs.includes(p.id);
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  role="checkbox"
-                  aria-checked={on}
-                  onClick={() => togglePack(p.id)}
-                  className={cn(
-                    "flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors",
-                    on ? "border-series-1 bg-series-1/15" : "border-line bg-panel-2/60 hover:border-line-strong",
-                  )}
-                >
-                  <span className="flex items-center gap-2 text-base font-semibold text-ink">
+          <div className="mb-4 grid gap-2 sm:grid-cols-2">
+            {GUARDRAILS.map((g) => (
+              <div
+                key={g.id}
+                className="flex flex-col gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/8 p-3 text-left"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-[15px] font-semibold text-ink">
                     <span
                       aria-hidden
-                      className={cn(
-                        "grid size-5 place-items-center rounded-md border text-[13px] font-black",
-                        on ? "border-series-1 bg-series-1 text-white" : "border-line-strong",
-                      )}
+                      className="grid size-5 place-items-center rounded-md bg-emerald-500/20 text-[12px] font-black text-emerald-300"
                     >
-                      {on ? "✓" : ""}
+                      ✓
                     </span>
-                    {p.label}
+                    {g.label}
                   </span>
-                  <span className="text-[14px] text-ink-2">{p.detail}</span>
-                </button>
-              );
-            })}
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-200">
+                    <Lock aria-hidden className="size-3" />
+                    {g.mode}
+                  </span>
+                </div>
+                <span className="text-[13px] leading-snug text-ink-2">{g.detail}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="mb-4">
+            <ReviewLevelSlider
+              value={reviewLevel}
+              onChange={(next) => {
+                setReviewLevel(next);
+                setStatusNote(null);
+              }}
+              compact
+            />
           </div>
 
           <textarea

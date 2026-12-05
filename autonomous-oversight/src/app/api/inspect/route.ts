@@ -19,7 +19,10 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const call = payloadToToolCallEvent(req.payload, "dashboard-inspect");
-    const decision = await runFastGate(call, { forceOffline: req.forceOffline });
+    const decision = await runFastGate(call, {
+      forceOffline: req.forceOffline,
+      ...(req.reviewLevel ? { reviewLevel: req.reviewLevel } : {}),
+    });
     logInspection(call, decision);
     return Response.json(decision);
   } catch (err) {

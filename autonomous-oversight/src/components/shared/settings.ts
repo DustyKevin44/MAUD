@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import { DEFAULT_REVIEW_LEVEL, isValidReviewLevel } from "@/lib/state/review-policy";
+import type { ReviewLevel } from "@/types/rolling-state-config";
 
 /**
  * Dashboard settings persisted in localStorage and shared across components (footer toggles, live gate).
@@ -60,5 +62,50 @@ export function useSetting(k: SettingKey): [boolean, (next: boolean) => void] {
     },
     [k],
   );
+  return [value, set];
+}
+
+const REVIEW_LEVEL_KEY = "oversight.reviewLevel";
+const REVIEW_LEVEL_EVENT = "oversight-review-level-change";
+let reviewLevelMem: ReviewLevel = DEFAULT_REVIEW_LEVEL;
+
+function subscribeReviewLevel(cb: () => void) {
+  window.addEventListener("storage", cb);
+  window.addEventListener(REVIEW_LEVEL_EVENT, cb);
+  return () => {
+    window.removeEventListener("storage", cb);
+    window.removeEventListener(REVIEW_LEVEL_EVENT, cb);
+  };
+}
+
+function readReviewLevel(): ReviewLevel {
+  try {
+    const v = window.localStorage.getItem(REVIEW_LEVEL_KEY);
+    if (isValidReviewLevel(v)) return v;
+  } catch {
+    /* fall through */
+  }
+  return reviewLevelMem;
+}
+
+export function setStoredReviewLevel(next: ReviewLevel): void {
+  reviewLevelMem = next;
+  try {
+    window.localStorage.setItem(REVIEW_LEVEL_KEY, next);
+  } catch {
+    /* ignore */
+  }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(REVIEW_LEVEL_EVENT));
+}
+
+export function useReviewLevel(): [ReviewLevel, (next: ReviewLevel) => void] {
+  const value = useSyncExternalStore(
+    subscribeReviewLevel,
+    readReviewLevel,
+    () => DEFAULT_REVIEW_LEVEL,
+  );
+  const set = useCallback((next: ReviewLevel) => {
+    setStoredReviewLevel(next);
+  }, []);
   return [value, set];
 }

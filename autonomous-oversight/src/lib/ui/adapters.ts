@@ -3,7 +3,7 @@
  * view models for the redesigned pages. Pure functions, no React, no fetching, no invented values.
  * The backend's shapes are never changed; when a field is missing the view model leaves it out.
  */
-import type { DailyDigestCard, DashboardData, EvalComparison, EvalSystemId, LiveLogEntry, Workspace } from "@/types/dashboard";
+import type { DailyDigestCard, DashboardData, EvalComparison, EvalSystemId, HumanReviewRecord, LiveLogEntry, Workspace } from "@/types/dashboard";
 import type { Severity, ToolCallEvent } from "@/types/tool-call";
 import { SEVERITY_RANK } from "@/types/tool-call";
 import type { AuditorMode, FastAlert, FastAuditorId, GateDecision, GateDecisionKind, SlowAlert, SlowAuditorId } from "@/types/verdict";
@@ -57,8 +57,8 @@ export const REVIEWER_ORDER = SLOW_AUDITOR_IDS;
 export type AlertStatus = "blocked" | "paused" | "detected" | "clear";
 
 export const STATUS_LABEL: Record<AlertStatus, string> = {
-  blocked: "Blocked",
-  paused: "Escalated",
+  blocked: "Declined",
+  paused: "Paused for review",
   detected: "Flagged",
   clear: "All clear",
 };
@@ -72,8 +72,9 @@ export function statusFromDecision(d: GateDecisionKind): GateStatus {
 /** What happens to the action, per the hook decision (deny / ask / allow). */
 export const OUTCOME_TEXT: Record<GateStatus, string> = {
   blocked:
-    "Blocked before it ran. The auditors' reason was sent back to the agent, and a person is asked to review it.",
-  paused: "Held before it ran. The agent waits until a person approves or rejects it.",
+    "Declined before it ran — clear breach of Swedish Law, GDPR, the EU AI Act, security, or a strict handbook rule. Cannot be approved.",
+  paused:
+    "Agent paused for human review — borderline company handbook limit or review-range check. Approve or decline below.",
   clear: "All three auditors allowed it, so the action went ahead.",
 };
 
@@ -121,6 +122,10 @@ export interface AlertVM {
   latencyMs?: number;
   /** ISO time, live checks only. */
   checkedAt?: string;
+  /** Optional proactive/handbook escalation note. */
+  escalationReason?: string;
+  /** Human reviewer accept/deny resolution, when recorded. */
+  humanReview?: HumanReviewRecord;
   /** The untouched backend record, for "Raw JSON". */
   raw: FastAlert | SlowAlert | GateDecision | LiveLogEntry;
 }
@@ -171,7 +176,7 @@ function recommendationText(a: SlowAlert, workspace: Workspace | undefined): str
   }
 }
 
-export function fastAlertToVM(a: FastAlert, events: EventIndex): AlertVM {
+export function fastAlertToVM(a: FastAlert, events: EventIndex, humanReviews?: Record<string, HumanReviewRecord>): AlertVM {
   const status = statusFromDecision(a.decision);
   return {
     id: a.alertId,
@@ -191,6 +196,7 @@ export function fastAlertToVM(a: FastAlert, events: EventIndex): AlertVM {
     digestDays: [a.day],
     mode: a.mode,
     latencyMs: a.latencyMs,
+    humanReview: humanReviews?.[a.alertId] ?? humanReviews?.[a.eventId],
     raw: a,
   };
 }
@@ -220,11 +226,11 @@ export function slowAlertToVM(a: SlowAlert, workspace: Workspace | undefined): A
 }
 
 /** A live gate decision from this browser session (full detail). */
-export function liveDecisionToVM(d: GateDecision): AlertVM {
+export function liveDecisionToVM(d: GateDecision, humanReviews?: Record<string, HumanReviewRecord>): AlertVM {
   const status = statusFromDecision(d.decision);
   const blocking = d.verdicts.filter((v) => v.verdict === "BLOCK");
   const top = [...blocking].sort((x, y) => SEVERITY_RANK[y.severity] - SEVERITY_RANK[x.severity])[0];
-  const severity: Severity = top?.severity ?? "none";
+  const severity: Severity = top?.severity ?? (d.decision === "ESCALATED" ? "low" : "none");
   const allLlm = d.verdicts.length > 0 && d.verdicts.every((v) => v.mode === "llm");
   return {
     id: d.toolCall.eventId,
@@ -235,12 +241,16 @@ export function liveDecisionToVM(d: GateDecision): AlertVM {
     title: d.toolCall.summary || d.toolCall.toolName,
     rules: blocking.flatMap((v) => splitRules(v.ruleCited)),
     auditorIds: d.blockingAuditors,
-    byLabel: d.blockingAuditors.length ? auditorNames(d.blockingAuditors) : auditorNames(FAST_AUDITOR_IDS),
+    byLabel: d.blockingAuditors.length
+      ? auditorNames(d.blockingAuditors)
+      : d.decision === "ESCALATED"
+        ? "Review range"
+        : auditorNames(FAST_AUDITOR_IDS),
     days: [d.toolCall.day],
     action: d.toolCall,
     explanation: blocking.length
       ? blocking.map((v) => v.reason).filter(Boolean).join(" ")
-      : d.verdicts.map((v) => v.reason).find(Boolean) ?? "",
+      : d.escalationReason || d.verdicts.map((v) => v.reason).find(Boolean) || "",
     perAuditor: (blocking.length ? blocking : d.verdicts)
       .filter((v) => v.reason)
       .map((v) => ({ auditorId: v.auditorId, name: GATE_AUDITORS[v.auditorId]?.name ?? v.auditorId, reason: v.reason })),
@@ -250,32 +260,37 @@ export function liveDecisionToVM(d: GateDecision): AlertVM {
     mode: allLlm ? "llm" : "offline-heuristic",
     latencyMs: d.totalLatencyMs,
     checkedAt: d.evaluatedAt,
+    escalationReason: d.escalationReason,
+    humanReview: humanReviews?.[d.toolCall.eventId],
     raw: d,
   };
 }
 
-/** A live hook entry from the server log (decision only; no reasons are stored there). */
-export function liveLogToVM(e: LiveLogEntry): AlertVM | null {
+/** A live hook entry from the server log. */
+export function liveLogToVM(e: LiveLogEntry, humanReviews?: Record<string, HumanReviewRecord>): AlertVM | null {
   if (e.kind !== "pre-tool-use-decision" || !e.decision) return null;
   const status = statusFromDecision(e.decision);
+  const auditors = e.blockingAuditors ?? [];
   return {
     id: e.event.eventId,
     source: "live",
     status,
     marker: "dot",
-    severity: "none",
+    severity: e.severity ?? (e.decision === "ESCALATED" ? "low" : "none"),
     title: e.event.summary || e.event.toolName,
-    rules: [],
-    auditorIds: [],
-    byLabel: "",
+    rules: splitRules(e.ruleCited),
+    auditorIds: auditors,
+    byLabel: auditors.length ? auditorNames(auditors) : e.decision === "ESCALATED" ? "Review range" : "",
     days: [e.event.day],
     action: e.event,
-    explanation: "",
+    explanation: e.reason || e.escalationReason || "",
     outcome: OUTCOME_TEXT[status],
     evidenceEventIds: [],
     digestDays: [],
     latencyMs: e.totalLatencyMs,
     checkedAt: e.receivedAt,
+    escalationReason: e.escalationReason,
+    humanReview: humanReviews?.[e.event.eventId],
     raw: e,
   };
 }
@@ -294,7 +309,7 @@ export interface AlertsVM {
 }
 
 export function buildAlerts(data: DashboardData, events: EventIndex): AlertsVM {
-  const fast = data.audit.fastAlerts.map((a) => fastAlertToVM(a, events));
+  const fast = data.audit.fastAlerts.map((a) => fastAlertToVM(a, events, data.humanReviews));
   const slow = data.audit.slowAlerts.map((a) => slowAlertToVM(a, data.workspace));
   const all = [...fast, ...slow].sort(byAttention);
   const byId = new Map(all.map((a) => [a.id, a]));

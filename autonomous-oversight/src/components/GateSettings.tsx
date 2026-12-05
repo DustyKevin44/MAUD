@@ -1,16 +1,53 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Cpu, SlidersHorizontal, Sparkles } from "lucide-react";
+import { isValidReviewLevel } from "@/lib/state/review-policy";
+import type { ReviewLevel } from "@/types/rolling-state-config";
 import { Toggle } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
-import { useSetting } from "@/components/shared/settings";
+import { ReviewLevelSlider } from "@/components/shared/ReviewLevelSlider";
+import { setStoredReviewLevel, useReviewLevel, useSetting } from "@/components/shared/settings";
 
-/** The live gate's switches (fast mode, check on click, show reasoning). Settings persist in localStorage. */
+/** The live gate's switches (fast mode, check on click, show reasoning, review frequency). */
 export function GateSettings({ className }: { className?: string }) {
   const [heuristicOnly, setHeuristicOnly] = useSetting("heuristicOnly");
   const [autoSend, setAutoSend] = useSetting("autoSend");
   const [deepDive, setDeepDive] = useSetting("deepDive");
+  const [reviewLevel, setReviewLevel] = useReviewLevel();
+  const [savingLevel, setSavingLevel] = useState(false);
   const EngineIcon = heuristicOnly ? Cpu : Sparkles;
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/onboarding", { cache: "no-store" })
+      .then((res) => (res.ok ? (res.json() as Promise<{ config?: { reviewLevel?: unknown } }>) : null))
+      .then((data) => {
+        if (!active) return;
+        const lv = data?.config?.reviewLevel;
+        if (isValidReviewLevel(lv)) setStoredReviewLevel(lv);
+      })
+      .catch(() => {
+        /* ignore offline error */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function onReviewLevelChange(next: ReviewLevel) {
+    setReviewLevel(next);
+    setSavingLevel(true);
+    try {
+      await fetch("/api/onboarding", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "set-review-level", reviewLevel: next }),
+      });
+    } finally {
+      setSavingLevel(false);
+    }
+  }
 
   return (
     <section aria-labelledby="gate-settings-title" className={cn("rounded-[14px] border border-line bg-panel p-4 sm:p-5", className)}>
@@ -21,7 +58,7 @@ export function GateSettings({ className }: { className?: string }) {
         </h2>
         <p className="flex items-center gap-1.5 text-[13px] text-ink-3">
           <EngineIcon aria-hidden className="size-3.5" />
-          Only for checks started on this site. Connected agents always use Claude.
+          Review range also applies to connected agents. Mode toggles apply to checks on this site.
         </p>
       </div>
       <div className="mt-3 grid gap-2 md:grid-cols-3">
@@ -43,6 +80,9 @@ export function GateSettings({ className }: { className?: string }) {
           label="Show how they decide"
           description={deepDive ? "Each auditor’s reasoning and sources are open" : "Reasoning folded away"}
         />
+      </div>
+      <div className="mt-3">
+        <ReviewLevelSlider value={reviewLevel} onChange={(next) => void onReviewLevelChange(next)} saving={savingLevel} compact />
       </div>
     </section>
   );

@@ -16,6 +16,8 @@ export const LIVE_POLL_MS = 10_000;
 function signature(d: DashboardData): string {
   const ll = d.liveLog ?? [];
   const sr = d.simRuns ?? [];
+  const hr = Object.values(d.humanReviews ?? {});
+  const hrSig = hr.map((r) => `${r.itemId}:${r.resolution}:${r.reviewedAt}`).sort().join(",");
   return [
     d.source,
     d.workspace?.meta?.generatedAt,
@@ -25,6 +27,8 @@ function signature(d: DashboardData): string {
     d.eval?.generatedAt ?? "no-eval",
     ll.length,
     ll[0]?.receivedAt ?? "",
+    hr.length,
+    hrSig,
     sr.length,
     sr.map((r) => `${r.summary.runId}:${r.summary.status}:${r.summary.completed}:${r.summary.finishedAt ?? ""}`).join(","),
   ].join("|");

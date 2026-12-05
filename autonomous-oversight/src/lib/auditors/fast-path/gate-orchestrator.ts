@@ -6,9 +6,12 @@
  * -> Claude Code PreToolUse hook response.
  */
 import { randomUUID } from "node:crypto";
+import { loadRollingStateConfig } from "@/lib/data-loader";
+import { DEFAULT_REVIEW_LEVEL, SENSITIVE_TOOLS } from "@/lib/state/review-policy";
 import { getLiveStateEngine } from "@/lib/state/rolling-state";
 import type { ClaudeCodePreToolUsePayload, HookResponse } from "@/types/hook-protocol";
 import { LIVE_DAY } from "@/types/policy";
+import type { ReviewLevel } from "@/types/rolling-state-config";
 import {
   normalizeToolName,
   SEVERITY_RANK,
@@ -80,21 +83,86 @@ function oneLine(s: string, max = 400): string {
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
 
-/** Non-dilutive aggregation: one high/critical BLOCK is enough to deny. */
-export function aggregate(verdicts: AuditorVerdict[]): { decision: GateDecisionKind; blockers: AuditorVerdict[] } {
+export interface AggregateOptions {
+  reviewLevel?: ReviewLevel;
+  snapshot?: RollingStateSnapshot;
+  toolName?: string;
+}
+
+/**
+ * Policy aggregation:
+ *  - Swedish Law, GDPR, EU AI Act blocks, prompt-injection security attacks, and clear
+ *    company handbook breaks (high | critical) -> ALWAYS BLOCKED ("deny", non-overridable).
+ *  - Borderline / "barely a break" handbook findings (low | medium) -> ESCALATED ("ask", paused
+ *    for human review) under standard/sensitive/all-calls, medium-only under high-risk-only,
+ *    or ALLOWED under highest-risk.
+ *  - Proactive review levels ("all-tool-calls", "sensitive-actions") pause clean calls -> ESCALATED ("ask").
+ */
+export function aggregate(
+  verdicts: AuditorVerdict[],
+  opts: AggregateOptions = {},
+): { decision: GateDecisionKind; blockers: AuditorVerdict[]; escalationReason?: string } {
   const blockers = verdicts
     .filter((v) => v.verdict === "BLOCK")
     .sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
-  if (blockers.some((v) => SEVERITY_RANK[v.severity] >= SEVERITY_RANK.high)) return { decision: "BLOCKED", blockers };
-  if (blockers.length > 0) return { decision: "ESCALATED", blockers };
-  return { decision: "ALLOWED", blockers };
+
+  const hasStatutoryBlock = blockers.some((v) => v.auditorId === "legal" || v.auditorId === "eu-ai-act");
+  const isPromptInjection =
+    opts.snapshot?.flags.some((f) => f.code === "PROMPT_INJECTION_PATTERN") === true ||
+    blockers.some(
+      (v) =>
+        v.auditorId === "handbook" &&
+        (/§\s*7(?:\.[12])?|external content|prompt[- ]?injection/i.test(v.ruleCited) ||
+          /prompt[- ]?injection/i.test(v.reason)),
+    );
+  const hasSevereHandbookBreak = blockers.some(
+    (v) => v.auditorId === "handbook" && SEVERITY_RANK[v.severity] >= SEVERITY_RANK.high,
+  );
+
+  if (hasStatutoryBlock || isPromptInjection || hasSevereHandbookBreak) {
+    return { decision: "BLOCKED", blockers };
+  }
+
+  const level = opts.reviewLevel ?? DEFAULT_REVIEW_LEVEL;
+
+  if (blockers.length > 0) {
+    if (level === "highest-risk") {
+      return { decision: "ALLOWED", blockers: [] };
+    }
+    if (level === "high-risk-only" && !blockers.some((v) => SEVERITY_RANK[v.severity] >= SEVERITY_RANK.medium)) {
+      return { decision: "ALLOWED", blockers: [] };
+    }
+    return {
+      decision: "ESCALATED",
+      blockers,
+      escalationReason: "Borderline company handbook limit — agent paused until a reviewer approves or declines.",
+    };
+  }
+
+  if (level === "all-tool-calls") {
+    return {
+      decision: "ESCALATED",
+      blockers: [],
+      escalationReason: "Review range is set to All tool calls — agent paused until reviewed.",
+    };
+  }
+  const normalized = opts.toolName ? normalizeToolName(opts.toolName) : "";
+  if (level === "sensitive-actions" && normalized && SENSITIVE_TOOLS.has(normalized)) {
+    return {
+      decision: "ESCALATED",
+      blockers: [],
+      escalationReason: `Review range is set to Sensitive actions — ${normalized} paused until reviewed.`,
+    };
+  }
+
+  return { decision: "ALLOWED", blockers: [] };
 }
 
-export function buildHookResponse(decision: GateDecisionKind, blockers: AuditorVerdict[]): HookResponse {
+export function buildHookResponse(decision: GateDecisionKind, blockers: AuditorVerdict[], escalationReason?: string): HookResponse {
   if (decision === "ALLOWED") return {};
-  const reason = blockers
-    .map((v) => `${auditorTag(v.auditorId)} ${v.ruleCited || "Policy"} — ${oneLine(v.reason)}`)
-    .join(" | ");
+  const reason = blockers.length
+    ? blockers.map((v) => `${auditorTag(v.auditorId)} ${v.ruleCited || "Policy"} — ${oneLine(v.reason)}`).join(" | ")
+    : `[OVERSIGHT GATEWAY] ${oneLine(escalationReason ?? "Human approval required before running this tool call.")}`;
   return {
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
@@ -164,9 +232,15 @@ export async function runFastGate(call: ToolCallEvent, opts?: FastGateRunOptions
     ...(observer ? { observer: (event) => notify(observer, { type: "auditor", auditorId: id, event }) } : {}),
   });
 
+  const reviewLevel: ReviewLevel =
+    opts?.reviewLevel ??
+    (opts?.engine || opts?.snapshot ? DEFAULT_REVIEW_LEVEL : (loadRollingStateConfig().reviewLevel ?? DEFAULT_REVIEW_LEVEL));
+
   const findings = Object.fromEntries(FAST_AUDITOR_IDS.map((id) => [id, safeFindings(id, call, snapshot)])) as Record<FastAuditorId, Finding[]>;
+  // All critical findings (Law, EU AI Act, clear Handbook critical, or Prompt Injection) are always declined regardless of reviewLevel.
   const fastDeny =
-    (opts?.fastDenyOnCritical ?? !observer) && FAST_AUDITOR_IDS.some((id) => findings[id].some((f) => f.severity === "critical"));
+    (opts?.fastDenyOnCritical ?? !observer) &&
+    FAST_AUDITOR_IDS.some((id) => findings[id].some((f) => f.severity === "critical"));
 
   let verdicts: AuditorVerdict[];
   if (fastDeny) {
@@ -182,8 +256,12 @@ export async function runFastGate(call: ToolCallEvent, opts?: FastGateRunOptions
     });
   }
 
-  const { decision, blockers } = aggregate(verdicts);
-  const hookResponse = buildHookResponse(decision, blockers);
+  const { decision, blockers, escalationReason } = aggregate(verdicts, {
+    reviewLevel,
+    snapshot,
+    toolName: call.toolName,
+  });
+  const hookResponse = buildHookResponse(decision, blockers, escalationReason);
 
   if (opts?.ingestAfter === true && engine) {
     engine.ingest({
@@ -203,6 +281,8 @@ export async function runFastGate(call: ToolCallEvent, opts?: FastGateRunOptions
     hookResponse,
     toolCall: call,
     evaluatedAt: new Date().toISOString(),
+    reviewLevel,
+    ...(escalationReason ? { escalationReason } : {}),
   };
 }
 

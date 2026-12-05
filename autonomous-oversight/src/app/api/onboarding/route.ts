@@ -16,6 +16,7 @@ import {
   saveOnboardingState,
 } from "@/lib/data-loader";
 import { getLiveStateEngine, resetLiveStateEngine } from "@/lib/state/rolling-state";
+import { DEFAULT_REVIEW_LEVEL, isValidReviewLevel } from "@/lib/state/review-policy";
 import {
   compileRollingStateFromHandbook,
   DEFAULT_COMPLIANCE_PACKS,
@@ -25,11 +26,9 @@ import { compileRollingStateWithClaude } from "@/lib/state/rolling-state-llm-com
 import type { CompliancePack } from "@/types/dashboard";
 import type { RollingStateConfig } from "@/types/rolling-state-config";
 
-const VALID_PACKS = new Set<CompliancePack>(["swedish-law", "gdpr", "eu-ai-act"]);
-
-function parsePacks(raw: unknown): CompliancePack[] {
-  if (!Array.isArray(raw)) return [...DEFAULT_COMPLIANCE_PACKS];
-  return raw.filter((p): p is CompliancePack => typeof p === "string" && VALID_PACKS.has(p as CompliancePack));
+function parsePacks(_raw: unknown): CompliancePack[] {
+  // Swedish Law, GDPR, and EU AI Act are always active on the gateway.
+  return [...DEFAULT_COMPLIANCE_PACKS];
 }
 
 function isValidConfig(x: unknown): x is RollingStateConfig {
@@ -54,6 +53,7 @@ export async function POST(request: Request): Promise<Response> {
     action?: unknown;
     handbookMarkdown?: unknown;
     compliancePacks?: unknown;
+    reviewLevel?: unknown;
     useLlm?: unknown;
     clearRollingState?: unknown;
     compiledConfig?: unknown;
@@ -77,12 +77,35 @@ export async function POST(request: Request): Promise<Response> {
     });
   }
 
+  if (body.action === "set-review-level") {
+    if (!isValidReviewLevel(body.reviewLevel)) {
+      return Response.json({ error: "Invalid reviewLevel" }, { status: 400 });
+    }
+    const current = loadRollingStateConfig();
+    const handbook = loadActiveHandbook();
+    const updated: RollingStateConfig = {
+      ...current,
+      reviewLevel: body.reviewLevel,
+      generatedAt: new Date().toISOString(),
+    };
+    saveOnboardingState(handbook, updated);
+    resetLiveStateEngine();
+    return Response.json({
+      config: updated,
+      reviewLevel: body.reviewLevel,
+      rollingStateSize: getLiveStateEngine().size(),
+    });
+  }
+
   if (body.action !== "compile" && body.action !== "apply") {
-    return Response.json({ error: 'action must be "compile", "apply", or "reset"' }, { status: 400 });
+    return Response.json({ error: 'action must be "compile", "apply", "set-review-level", or "reset"' }, { status: 400 });
   }
 
   const handbook = typeof body.handbookMarkdown === "string" ? body.handbookMarkdown : loadActiveHandbook();
   const packs = parsePacks(body.compliancePacks);
+  const reviewLevel = isValidReviewLevel(body.reviewLevel)
+    ? body.reviewLevel
+    : (loadRollingStateConfig().reviewLevel ?? DEFAULT_REVIEW_LEVEL);
   const useLlm = body.useLlm === true;
 
   const compiled = useLlm
@@ -93,14 +116,17 @@ export async function POST(request: Request): Promise<Response> {
           usedLlm: body.compiledConfig.compiledBy === "claude",
         }
       : {
-          config: { ...compileRollingStateFromHandbook(handbook, packs), generatedAt: new Date().toISOString() },
+          config: { ...compileRollingStateFromHandbook(handbook, packs, reviewLevel), generatedAt: new Date().toISOString() },
           usedLlm: false,
         };
+
+  compiled.config = { ...compiled.config, reviewLevel };
 
   if (body.action === "apply") {
     const clearState = body.clearRollingState === true;
     const config: RollingStateConfig = {
       ...compiled.config,
+      reviewLevel,
       generatedAt: new Date().toISOString(),
       freshRollingState: clearState,
     };

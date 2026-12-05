@@ -27,6 +27,18 @@ export function AlertRow({ alert, href, selected }: { alert: AlertVM; href: stri
           </span>
           <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <StatusPill status={alert.status} size="sm" />
+            {alert.humanReview ? (
+              <span
+                className={cn(
+                  "inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+                  alert.humanReview.resolution === "approved"
+                    ? "border-ok-line bg-ok-bg text-ok-ink"
+                    : "border-block-line bg-block-bg text-block-ink",
+                )}
+              >
+                {alert.humanReview.resolution === "approved" ? "Approved" : "Rejected"}
+              </span>
+            ) : null}
             <SeverityChip severity={alert.severity} />
             {alert.byLabel ? <span className="min-w-0 truncate text-[12px] text-ink-3">{alert.byLabel}</span> : null}
           </span>

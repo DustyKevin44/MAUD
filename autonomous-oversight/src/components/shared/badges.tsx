@@ -24,8 +24,8 @@ import type { Severity } from "@/types/tool-call";
 import type { AuditorMode, AuditorVerdict, CitationSource, GateDecisionKind, SlowAlert } from "@/types/verdict";
 
 export const DECISION_META: Record<GateDecisionKind, { tone: Tone; icon: LucideIcon; label: string; short: string }> = {
-  BLOCKED: { tone: "block", icon: OctagonX, label: "Blocked", short: "Blocked" },
-  ESCALATED: { tone: "escalate", icon: Hand, label: "Escalated", short: "Escalated" },
+  BLOCKED: { tone: "block", icon: OctagonX, label: "Declined", short: "Declined" },
+  ESCALATED: { tone: "escalate", icon: Hand, label: "Review request", short: "Review" },
   ALLOWED: { tone: "allow", icon: ShieldCheck, label: "Allowed", short: "Allowed" },
 };
 

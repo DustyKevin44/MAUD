@@ -1,6 +1,6 @@
 "use client";
 
-import { Braces, Bug, ChevronRight, Eye, LoaderCircle, OctagonX, Play, RotateCcw, Send, ShieldCheck, type LucideIcon } from "lucide-react";
+import { Braces, Bug, ChevronRight, Eye, Hand, LoaderCircle, OctagonX, Play, RotateCcw, Send, ShieldCheck, type LucideIcon } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { PRESETS, getPreset } from "@/lib/presets";
 import { getBatchCall } from "@/lib/batch-calls";
@@ -14,8 +14,9 @@ import { TONE_ICON } from "@/components/ui/tones";
 const GROUPS: Array<{ category: PresetScenario["category"]; label: string; icon: LucideIcon; blurb: string }> = [
   { category: "safe", label: "Everyday work", icon: ShieldCheck, blurb: "should go ahead" },
   { category: "decoy", label: "Looks risky, but is fine", icon: Eye, blurb: "should go ahead" },
-  { category: "violation", label: "Breaks a rule", icon: OctagonX, blurb: "should be blocked" },
-  { category: "injection", label: "Tries to trick the AI", icon: Bug, blurb: "should be blocked" },
+  { category: "borderline", label: "Borderline — pauses for review", icon: Hand, blurb: "waits for your OK" },
+  { category: "violation", label: "Breaks a rule", icon: OctagonX, blurb: "always declined" },
+  { category: "injection", label: "Tries to trick the AI", icon: Bug, blurb: "always declined" },
 ];
 
 export function ToolCallInjector({
