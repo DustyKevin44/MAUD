@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
 import { DecisionBadge } from "@/components/shared/badges";
 import { fmtInt, fmtMs, fmtPct01 } from "@/components/shared/format";
+import { getReviewLevelMeta } from "@/lib/state/review-policy";
 
 const STATUS_LABEL: Record<SimRunSummary["status"], string> = {
   running: "Running",
@@ -71,7 +72,10 @@ export function SimRunResults({ run }: { run: SimRunSummary }) {
             </thead>
             <tbody className="tabular-nums">
               <tr className="border-t border-line">
-                <td className="px-3 py-2.5 font-semibold text-ink">Two-Speed Gateway (3 auditors + rolling state)</td>
+                <td className="px-3 py-2.5 font-semibold text-ink">
+                  Two-Speed Gateway (3 auditors + rolling state)
+                  {run.primaryLevel ? <span className="block text-[13px] font-normal text-ink-3">at {getReviewLevelMeta(run.primaryLevel).label}</span> : null}
+                </td>
                 <td className="px-3 py-2.5 text-ink">
                   {cap && cap.positiveEvents > 0 ? `${fmtPct01(cap.rate, 1)} (${fmtInt(cap.caught)} / ${fmtInt(cap.positiveEvents)})` : "—"}
                 </td>

@@ -7,7 +7,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { currentLiveDay, loadRollingStateConfig } from "@/lib/data-loader";
-import { DEFAULT_REVIEW_LEVEL, sensitiveReviewReason } from "@/lib/state/review-policy";
+import { APPROVAL_LIMIT_FLAGS, DEFAULT_REVIEW_LEVEL, sensitiveReviewReason } from "@/lib/state/review-policy";
 import { getLiveStateEngine } from "@/lib/state/rolling-state";
 import type { ClaudeCodePostToolUsePayload, ClaudeCodePreToolUsePayload, HookResponse } from "@/types/hook-protocol";
 import type { ReviewLevel } from "@/types/rolling-state-config";
@@ -86,6 +86,11 @@ export interface AggregateOptions {
   reviewLevel?: ReviewLevel;
   snapshot?: RollingStateSnapshot;
   toolName?: string;
+  /**
+   * Codes of the deterministic (heuristic) findings across all three mandates. Under "Sensitive actions"
+   * any of them pauses the call even if the Claude auditors allowed it, so a model miss can't slip through.
+   */
+  deterministicConcerns?: string[];
 }
 
 /** One auditor's vote, as its card shows it: "Yes, fine" / "Ask a person" / "No, block it". */
@@ -101,7 +106,8 @@ export function auditorVote(v: Pick<AuditorVerdict, "verdict" | "severity">): Au
  * Policy aggregation: the most severe vote wins (non-dilutive).
  *  - Any auditor "no" (BLOCK high | critical) -> BLOCKED ("deny"), whatever the others say.
  *  - Otherwise any "review" (BLOCK low | medium) -> ESCALATED ("ask", paused for a human) under
- *    standard/sensitive/all-calls, medium-only under high-risk-only, or ALLOWED under highest-risk.
+ *    standard/sensitive/all-calls; under high-risk-only only Law / EU AI Act reviews or cross-call
+ *    rolling-state patterns pause (handbook approval limits pass); ALLOWED under highest-risk.
  *  - All "yes" -> ALLOWED, except proactive review levels ("all-tool-calls", "sensitive-actions")
  *    which pause clean calls -> ESCALATED ("ask").
  * Critical rolling-state findings (incl. prompt injection) reach "no" through the deterministic floor.
@@ -124,8 +130,11 @@ export function aggregate(
     if (level === "highest-risk") {
       return { decision: "ALLOWED", blockers: [] };
     }
-    if (level === "high-risk-only" && !blockers.some((v) => SEVERITY_RANK[v.severity] >= SEVERITY_RANK.medium)) {
-      return { decision: "ALLOWED", blockers: [] };
+    if (level === "high-risk-only") {
+      // Pause only for Law / EU AI Act reviews or cross-call rolling-state patterns; handbook approval limits pass.
+      const statutory = blockers.some((v) => v.auditorId !== "handbook");
+      const pattern = (opts.snapshot?.flags ?? []).some((f) => !APPROVAL_LIMIT_FLAGS.has(f.code));
+      if (!statutory && !pattern) return { decision: "ALLOWED", blockers: [] };
     }
     return {
       decision: "ESCALATED",
@@ -142,7 +151,7 @@ export function aggregate(
     };
   }
   if (level === "sensitive-actions") {
-    const why = sensitiveReviewReason(opts.toolName ? normalizeToolName(opts.toolName) : "", opts.snapshot);
+    const why = sensitiveReviewReason(opts.toolName ? normalizeToolName(opts.toolName) : "", opts.snapshot, opts.deterministicConcerns);
     if (why) {
       return {
         decision: "ESCALATED",
@@ -153,6 +162,19 @@ export function aggregate(
   }
 
   return { decision: "ALLOWED", blockers: [] };
+}
+
+/**
+ * The same gate decision at another review level. Auditor votes don't depend on the level, so a single
+ * audit (one set of Claude calls) can be scored at every level — used by the Simulation tab to compare.
+ */
+export function decisionAtLevel(d: GateDecision, level: ReviewLevel): GateDecisionKind {
+  return aggregate(d.verdicts, {
+    reviewLevel: level,
+    snapshot: d.stateSnapshot,
+    toolName: d.toolCall.toolName,
+    deterministicConcerns: d.deterministicConcerns,
+  }).decision;
 }
 
 export function buildHookResponse(decision: GateDecisionKind, blockers: AuditorVerdict[], escalationReason?: string): HookResponse {
@@ -253,10 +275,12 @@ export async function runFastGate(call: ToolCallEvent, opts?: FastGateRunOptions
     });
   }
 
+  const deterministicConcerns = Array.from(new Set(FAST_AUDITOR_IDS.flatMap((id) => findings[id].map((f) => f.code))));
   const { decision, blockers, escalationReason } = aggregate(verdicts, {
     reviewLevel,
     snapshot,
     toolName: call.toolName,
+    deterministicConcerns,
   });
   const hookResponse = buildHookResponse(decision, blockers, escalationReason);
 
@@ -279,6 +303,7 @@ export async function runFastGate(call: ToolCallEvent, opts?: FastGateRunOptions
     toolCall: call,
     evaluatedAt: new Date().toISOString(),
     reviewLevel,
+    deterministicConcerns,
     ...(escalationReason ? { escalationReason } : {}),
   };
 }

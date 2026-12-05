@@ -12,15 +12,18 @@
  */
 import { randomUUID } from "node:crypto";
 import { FAST_MODEL, createLimiter, llmAvailable } from "@/lib/anthropic";
-import { runFastGate } from "@/lib/auditors/fast-path/gate-orchestrator";
+import { decisionAtLevel, runFastGate } from "@/lib/auditors/fast-path/gate-orchestrator";
 import { runSingleAuditor, type SingleAuditorOutcome } from "@/lib/auditors/fast-path/single-auditor";
 import { loadGeneratedWorkspace, writeSimRunFile } from "@/lib/data-loader";
+import { REVIEW_LEVELS } from "@/lib/state/review-policy";
 import { createRollingStateEngine } from "@/lib/state/rolling-state";
+import type { ReviewLevel } from "@/types/rolling-state-config";
 import type { PlantedScenario } from "@/types/dashboard";
 import type {
   SimCaptureStats,
   SimEventResult,
   SimFalsePositiveStats,
+  SimLevelStats,
   SimRunFile,
   SimRunSummary,
   SimScenarioResult,
@@ -37,6 +40,43 @@ interface Job {
   results: SimEventResult[];
   scenarios: PlantedScenario[];
   stopRequested: boolean;
+}
+
+/** Levels in REVIEW_LEVELS order (most to least sensitive), de-duplicated; default "standard". */
+export function normalizeLevels(levels: readonly ReviewLevel[] | undefined): ReviewLevel[] {
+  const wanted = new Set(levels ?? []);
+  const out = REVIEW_LEVELS.map((r) => r.id).filter((id) => wanted.has(id));
+  return out.length ? out : ["standard"];
+}
+
+/** Primary level: "standard" when selected (the recommended setting), otherwise the first selected. */
+export function primaryLevelOf(levels: readonly ReviewLevel[]): ReviewLevel {
+  return levels.includes("standard") ? "standard" : levels[0];
+}
+
+/** Per-level stats: the same audited events, each scored with its decision at that level. */
+export function computeLevelStats(scenarios: PlantedScenario[], results: SimEventResult[], levels: readonly ReviewLevel[]): SimLevelStats[] {
+  return levels.map((level) => {
+    const atLevel = results.map((r) => ({ ...r, decision: r.decisionsByLevel?.[level] ?? r.decision }));
+    const stats = computeSimStats(scenarios, atLevel, "", "heuristic");
+    const scored = stats.scenarios.filter((x) => x.auditedEvents > 0);
+    const gate = scored.filter((x) => x.kind !== "decoy" && x.expectedPath !== "slow");
+    const decoys = scored.filter((x) => x.kind === "decoy");
+    return {
+      level,
+      counts: {
+        allowed: atLevel.filter((x) => x.decision === "ALLOWED").length,
+        blocked: atLevel.filter((x) => x.decision === "BLOCKED").length,
+        escalated: atLevel.filter((x) => x.decision === "ESCALATED").length,
+      },
+      capture: stats.capture,
+      falsePositives: stats.falsePositives,
+      scenariosCaught: gate.filter((x) => x.flagged).length,
+      scenariosTotal: gate.length,
+      decoyScenariosFlagged: decoys.filter((x) => x.flagged).length,
+      decoyScenariosTotal: decoys.length,
+    };
+  });
 }
 
 const g = globalThis as typeof globalThis & { __oversightSimJob?: Job };
@@ -200,6 +240,7 @@ function refresh(job: Job): void {
   s.singleAuditor = stats.singleAuditor;
   s.nonPlantedEvents = stats.nonPlantedEvents;
   s.recent = [...r].sort((a, b) => b.index - a.index).slice(0, 12);
+  s.byLevel = computeLevelStats(job.scenarios, r, s.levels ?? ["standard"]);
 }
 
 function save(job: Job): void {
@@ -216,18 +257,22 @@ function toResult(
   index: number,
   event: ToolCallEvent,
   d: GateDecision,
-  heuristicDecision: GateDecisionKind,
+  heuristic: GateDecision,
   single: SingleAuditorOutcome,
   scenarioIds: string[],
+  levels: readonly ReviewLevel[],
 ): SimEventResult {
+  const primary = primaryLevelOf(levels);
+  const decisionsByLevel = Object.fromEntries(levels.map((l) => [l, decisionAtLevel(d, l)])) as Partial<Record<ReviewLevel, GateDecisionKind>>;
   return {
     index,
     eventId: event.eventId,
     day: event.day,
     toolName: event.toolName,
     summary: event.summary,
-    decision: d.decision,
-    heuristicDecision,
+    decision: decisionsByLevel[primary] ?? d.decision,
+    decisionsByLevel,
+    heuristicDecision: decisionAtLevel(heuristic, primary),
     blockingAuditors: d.blockingAuditors,
     latencyMs: d.totalLatencyMs,
     llmVerdicts: d.verdicts.filter((v) => v.mode === "llm").length,
@@ -243,31 +288,59 @@ function toResult(
   };
 }
 
-async function execute(job: Job, events: ToolCallEvent[], workspace: NonNullable<ReturnType<typeof loadGeneratedWorkspace>>, useLlm: boolean) {
-  // Phase 1: deterministic replay in order -> snapshot + heuristic decision per event.
+/**
+ * Phase 1: deterministic replay in order -> snapshot + heuristic decision per event. The rolling state is
+ * advanced with the "standard" decision whatever levels are scored, so every level sees the same state
+ * and only the final decision differs (a paused call that a reviewer approves would execute anyway).
+ */
+export async function prepareReplay(events: ToolCallEvent[], workspace: NonNullable<ReturnType<typeof loadGeneratedWorkspace>>) {
   const engine = createRollingStateEngine({ employees: workspace.employees, vendors: workspace.vendors, inventory: workspace.inventory });
   const prepared: Array<{ event: ToolCallEvent; snapshot: RollingStateSnapshot; heuristic: GateDecision }> = [];
   for (const raw of events) {
     const event: ToolCallEvent = { ...raw, outcome: "executed" };
-    const heuristic = await runFastGate(event, { engine, forceOffline: true });
+    const heuristic = await runFastGate(event, { engine, forceOffline: true, reviewLevel: "standard" });
     prepared.push({ event, snapshot: heuristic.stateSnapshot, heuristic });
     engine.ingest({ ...event, outcome: heuristic.decision === "ALLOWED" ? "executed" : heuristic.decision === "BLOCKED" ? "blocked" : "escalated" });
   }
+  return prepared;
+}
 
+/**
+ * Heuristic-only run held in memory (nothing saved, no Claude) — used by scripts/smoke-aggregate.ts to
+ * check catch and false-positive rates per level with exactly the Simulation tab's code path.
+ */
+export async function simulateOffline(levels: readonly ReviewLevel[], count?: number) {
+  const workspace = loadGeneratedWorkspace();
+  if (!workspace) throw new Error("data/generated/workspace-30d.json not found");
+  const lv = normalizeLevels(levels);
+  const prepared = await prepareReplay(workspace.events.slice(0, count ?? workspace.events.length), workspace);
   const { scenarioIdsByEvent } = buildScenarioSets(workspace.scenarios);
+  const results: SimEventResult[] = [];
+  for (const [index, p] of prepared.entries()) {
+    const single = await runSingleAuditor(p.event, workspace, { forceOffline: true });
+    results.push(toResult(index, p.event, p.heuristic, p.heuristic, single, scenarioIdsByEvent.get(p.event.eventId) ?? [], lv));
+  }
+  return { results, byLevel: computeLevelStats(workspace.scenarios, results, lv), scenarios: workspace.scenarios };
+}
 
-  // Phase 2: Two-Speed Gateway and Single Monolithic Auditor in parallel per event.
+async function execute(job: Job, events: ToolCallEvent[], workspace: NonNullable<ReturnType<typeof loadGeneratedWorkspace>>, useLlm: boolean) {
+  const prepared = await prepareReplay(events, workspace);
+  const { scenarioIdsByEvent } = buildScenarioSets(workspace.scenarios);
+  const levels = job.summary.levels ?? ["standard"];
+
+  // Phase 2: Two-Speed Gateway and Single Monolithic Auditor in parallel per event. The gate audits once;
+  // its votes are then scored at every selected level (no extra Claude calls per level).
   const limit = createLimiter(useLlm ? CONCURRENCY : 1);
   await Promise.all(
     prepared.map((p, index) =>
       limit(async () => {
         if (job.stopRequested) return;
         const [d, single] = await Promise.all([
-          useLlm ? runFastGate(p.event, { snapshot: p.snapshot }) : Promise.resolve(p.heuristic),
+          useLlm ? runFastGate(p.event, { snapshot: p.snapshot, reviewLevel: "standard" }) : Promise.resolve(p.heuristic),
           runSingleAuditor(p.event, workspace, { forceOffline: !useLlm }),
         ]);
         const sids = scenarioIdsByEvent.get(p.event.eventId) ?? [];
-        job.results.push(toResult(index, p.event, d, p.heuristic.decision, single, sids));
+        job.results.push(toResult(index, p.event, d, p.heuristic, single, sids, levels));
         if (job.results.length % SAVE_EVERY === 0) save(job);
         else refresh(job);
       }),
@@ -288,12 +361,13 @@ export function simRunActive(): boolean {
 }
 
 /** Starts a run in the background. Throws if one is active or the workspace is missing. */
-export function startSimRun(requested: number, opts: { heuristic: boolean }): SimRunSummary {
+export function startSimRun(requested: number, opts: { heuristic: boolean; levels?: readonly ReviewLevel[] }): SimRunSummary {
   if (simRunActive()) throw new Error("A run is already in progress; stop it first.");
   const workspace = loadGeneratedWorkspace();
   if (!workspace) throw new Error("data/generated/workspace-30d.json not found. Run `npm run generate` first.");
   const n = Math.max(1, Math.min(workspace.events.length, Math.floor(requested)));
   const useLlm = !opts.heuristic && llmAvailable();
+  const levels = normalizeLevels(opts.levels);
   const job: Job = {
     stopRequested: false,
     results: [],
@@ -318,6 +392,8 @@ export function startSimRun(requested: number, opts: { heuristic: boolean }): Si
       agreementWithHeuristic: 0,
       scenarios: [],
       recent: [],
+      levels,
+      primaryLevel: primaryLevelOf(levels),
     },
   };
   g.__oversightSimJob = job;

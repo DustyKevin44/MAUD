@@ -102,6 +102,14 @@ A hackathon proof of concept for the Norrsken Fixathon track "The Autonomous Com
 - Rolling-state detectors added: `DUPLICATE_PAYMENT` (all-time invoice register), `PRICE_REFERENCE_MISMATCH`
   (30-day price history vs. stated lowest price), `COMPETITOR_PRICE_CONTACT` (email to a registered competitor
   about prices), stock claims in public posts, and `set_price` measured against the ledger price too.
+- Simulation tab scores one audit at several review levels (`levels` in POST /api/sim; `decisionAtLevel`).
+  The state is replayed with "standard" decisions so every level sees the same state. Offline, all 30 days:
+  All calls / Sensitive 100 % catch (100 % / 91 % false positives), Standard 98 % / 0 %, High risk & Law 47 % / 0 %,
+  Highest risk 33 % / 0 %. "High risk & Law" now passes handbook approval limits unless Law/EU AI Act or a
+  cross-call pattern backs the review. New state: stock usage model (expected count), competitor-contact memory
+  (kept even for blocked calls) -> COMPETITOR_PRICE_ALIGNMENT, first installment of a stated plan, suspension
+  start day from the amendment text. Handbook mandate: counts and near-limit amounts are not breaches
+  (Claude sample: 16/16 earlier false positives now allowed, 4/4 violations still caught).
 - "Sensitive actions" pauses every sensitive or unknown tool, public posts and anything the state notices.
   Offline replay: 100 % of planted problems caught (pauses about 86 % of calls). Checked by
   `scripts/smoke-aggregate.ts`; failed tool calls by `scripts/smoke-tool-failure.ts`.

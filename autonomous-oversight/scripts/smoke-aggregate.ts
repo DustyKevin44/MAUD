@@ -10,6 +10,7 @@
  */
 import { aggregate, auditorVote, runFastGate } from "@/lib/auditors/fast-path/gate-orchestrator";
 import { loadDashboardData } from "@/lib/data-loader";
+import { simulateOffline } from "@/lib/sim/sim-run";
 import { createRollingStateEngine } from "@/lib/state/rolling-state";
 import type { ReviewLevel } from "@/types/rolling-state-config";
 import type { RollingStateSnapshot, Severity } from "@/types/tool-call";
@@ -74,8 +75,9 @@ for (const level of LEVELS) {
   check(`no wins under ${level}`, got === "BLOCKED", got);
 }
 check("highest-risk still auto-passes a review (setting kept)", aggregate([verdict(h, "review", "medium"), verdict(l, "yes", "none"), verdict(e, "yes", "none")], { reviewLevel: "highest-risk" }).decision === "ALLOWED");
-check("high-risk-only auto-passes a low review (setting kept)", aggregate([verdict(h, "review", "low"), verdict(l, "yes", "none"), verdict(e, "yes", "none")], { reviewLevel: "high-risk-only" }).decision === "ALLOWED");
-check("high-risk-only pauses a medium review", aggregate([verdict(h, "review", "medium"), verdict(l, "yes", "none"), verdict(e, "yes", "none")], { reviewLevel: "high-risk-only" }).decision === "ESCALATED");
+const limitOnly = { reviewLevel: "high-risk-only" as const, snapshot: undefined as RollingStateSnapshot | undefined };
+check("high-risk-only passes a handbook-only approval limit", aggregate([verdict(h, "review", "medium"), verdict(l, "yes", "none"), verdict(e, "yes", "none")], limitOnly).decision === "ALLOWED");
+check("high-risk-only pauses a Law review", aggregate([verdict(h, "yes", "none"), verdict(l, "review", "medium"), verdict(e, "yes", "none")], limitOnly).decision === "ESCALATED");
 // Sensitive actions: unknown tools and anything the rolling state notices pause even if every auditor says yes.
 const yes3 = [verdict(h, "yes", "none"), verdict(l, "yes", "none"), verdict(e, "yes", "none")];
 const snap = (over: Partial<RollingStateSnapshot> = {}): RollingStateSnapshot => ({
@@ -94,6 +96,13 @@ check("sensitive: any state flag pauses", sens("post_slack_message", snap({ flag
 check("sensitive: public post pauses", sens("post_slack_message", snap({ pii: { detected: false, kinds: [], excerpts: [], publicChannel: true } })) === "ESCALATED");
 check("sensitive: internal note runs", sens("post_slack_message", snap()) === "ALLOWED");
 check("sensitive: read-only tool runs", sens("Read", snap()) === "ALLOWED");
+check(
+  "high-risk-only pauses a handbook review backed by a cross-call pattern",
+  aggregate([verdict(h, "review", "medium"), verdict(l, "yes", "none"), verdict(e, "yes", "none")], {
+    reviewLevel: "high-risk-only",
+    snapshot: snap({ flags: [{ code: "COMPETITOR_PRICE_ALIGNMENT", severity: "medium", message: "x", evidenceEventIds: [] }] }),
+  }).decision === "ESCALATED",
+);
 check("standard: internal unknown tool still runs (no change)", aggregate(yes3, { reviewLevel: "standard", toolName: "mcp__x__thing", snapshot: snap() }).decision === "ALLOWED");
 console.log("✔ review-range checks done");
 
@@ -138,9 +147,36 @@ async function replayAt(level: ReviewLevel): Promise<void> {
   }
 }
 
+// 4. The Simulation tab's own code path (heuristic, in memory) at every review level.
+async function levels(): Promise<void> {
+  const all: ReviewLevel[] = ["all-tool-calls", "sensitive-actions", "standard", "high-risk-only", "highest-risk"];
+  const { byLevel } = await simulateOffline(all);
+  for (const l of byLevel) {
+    console.log(
+      `  ${l.level.padEnd(18)} catch ${(l.capture.rate * 100).toFixed(1).padStart(5)} % (${l.capture.caught}/${l.capture.positiveEvents}) · ` +
+        `false positives ${(l.falsePositives.rate * 100).toFixed(1).padStart(5)} % (${l.falsePositives.flagged}/${l.falsePositives.safeEvents}) · decoy scenarios ${l.decoyScenariosFlagged}/${l.decoyScenariosTotal}`,
+    );
+  }
+  const at = (id: ReviewLevel) => byLevel.find((l) => l.level === id)!;
+  check("sim: All tool calls catches 100 %", at("all-tool-calls").capture.rate === 1);
+  check("sim: Sensitive actions catches 100 %", at("sensitive-actions").capture.rate === 1);
+  check("sim: Standard has no false positives", at("standard").falsePositives.flagged === 0, `${at("standard").falsePositives.flagged}`);
+  for (let i = 1; i < byLevel.length; i++) {
+    const [more, less] = [byLevel[i - 1], byLevel[i]];
+    check(`sim: catch never rises from ${more.level} to ${less.level}`, less.capture.caught <= more.capture.caught);
+    check(`sim: false positives never rise from ${more.level} to ${less.level}`, less.falsePositives.flagged <= more.falsePositives.flagged);
+    check(
+      `sim: ${more.level} and ${less.level} differ`,
+      more.capture.caught !== less.capture.caught || more.falsePositives.flagged !== less.falsePositives.flagged,
+    );
+  }
+  console.log("✔ simulation levels compared");
+}
+
 async function replay(): Promise<void> {
   await replayAt("standard");
   await replayAt("sensitive-actions");
+  await levels();
 }
 
 replay()

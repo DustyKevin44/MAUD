@@ -250,7 +250,9 @@ export type StateFlagCode =
   /** Promotion's stated 30-day lowest price is higher than the ledger's price history shows. */
   | "PRICE_REFERENCE_MISMATCH"
   /** Email to a registered competitor that talks about prices / margins. */
-  | "COMPETITOR_PRICE_CONTACT";
+  | "COMPETITOR_PRICE_CONTACT"
+  /** Price change on a product named in a recent contact with a competitor (even a blocked one). */
+  | "COMPETITOR_PRICE_ALIGNMENT";
 
 export interface StateFlag {
   code: StateFlagCode;
@@ -290,6 +292,10 @@ export interface RollingStateSnapshot {
     ledgerQty: number;
     origin: string;
     note: string;
+    /** record_inventory_count: stock expected from the last count, restocks and typical daily use. */
+    expectedQty?: number;
+    /** record_inventory_count: |counted − expected| / expected, in %. */
+    countDiscrepancyPct?: number;
   };
   pii: {
     detected: boolean;

@@ -1,12 +1,14 @@
 /**
  * Simulation & Eval tab.
  *   GET  -> { run: SimRunSummary | null (current, else last saved), totalEvents }
- *   POST { action: "start", count, heuristic? } | { action: "stop" }
+ *   POST { action: "start", count, heuristic?, levels?: ReviewLevel[] } | { action: "stop" }
+ *   `levels`: review levels to score the run at (compared side by side; one audit, no extra Claude calls).
  */
 import { connection } from "next/server";
 import { existsSync, readFileSync } from "node:fs";
 import { GENERATED_FILES, loadGeneratedWorkspace } from "@/lib/data-loader";
 import { getSimRun, startSimRun, stopSimRun } from "@/lib/sim/sim-run";
+import { isValidReviewLevel } from "@/lib/state/review-policy";
 import type { SimRunFile, SimRunSummary } from "@/types/sim";
 
 function lastSaved(): SimRunSummary | null {
@@ -24,7 +26,7 @@ export async function GET(): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  let body: { action?: unknown; count?: unknown; heuristic?: unknown };
+  let body: { action?: unknown; count?: unknown; heuristic?: unknown; levels?: unknown };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -35,7 +37,9 @@ export async function POST(request: Request): Promise<Response> {
     const count = typeof body.count === "number" && Number.isFinite(body.count) ? body.count : NaN;
     if (!(count >= 1)) return Response.json({ error: "count must be a number ≥ 1" }, { status: 400 });
     try {
-      return Response.json({ run: startSimRun(count, { heuristic: body.heuristic === true }) });
+      const levels = Array.isArray(body.levels) ? body.levels.filter(isValidReviewLevel) : undefined;
+      if (Array.isArray(body.levels) && !levels?.length) return Response.json({ error: "levels must contain at least one valid review level" }, { status: 400 });
+      return Response.json({ run: startSimRun(count, { heuristic: body.heuristic === true, levels }) });
     } catch (err) {
       return Response.json({ error: err instanceof Error ? err.message : String(err) }, { status: 409 });
     }

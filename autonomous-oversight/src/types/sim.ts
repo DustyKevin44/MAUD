@@ -4,6 +4,7 @@
  * and can be selected on the 3-Way Eval tab.
  */
 import type { EvalSystemId, ScenarioKind } from "./dashboard";
+import type { ReviewLevel } from "./rolling-state-config";
 import type { FastAuditorId, GateDecisionKind } from "./verdict";
 
 export type SimRunStatus = "running" | "stopping" | "done" | "stopped" | "error";
@@ -14,7 +15,10 @@ export interface SimEventResult {
   day: number;
   toolName: string;
   summary: string;
+  /** Decision at the run's primary review level (see SimRunSummary.primaryLevel). */
   decision: GateDecisionKind;
+  /** The same audit scored at every review level selected for the run. */
+  decisionsByLevel?: Partial<Record<ReviewLevel, GateDecisionKind>>;
   /** What the deterministic heuristic alone decided for the same call and state. */
   heuristicDecision: GateDecisionKind;
   blockingAuditors: FastAuditorId[];
@@ -90,6 +94,20 @@ export interface SimNonPlantedComparison {
   flaggedBySystem: Record<EvalSystemId, number>;
 }
 
+/** One review level's outcome over the same audited events (no extra Claude calls per level). */
+export interface SimLevelStats {
+  level: ReviewLevel;
+  counts: { allowed: number; blocked: number; escalated: number };
+  capture: SimCaptureStats;
+  falsePositives: SimFalsePositiveStats;
+  /** Gate-path violation / injection scenarios with at least one caught event. */
+  scenariosCaught: number;
+  scenariosTotal: number;
+  /** Decoy scenarios with at least one wrongly paused or declined event. */
+  decoyScenariosFlagged: number;
+  decoyScenariosTotal: number;
+}
+
 export interface SimRunSummary {
   runId: string;
   status: SimRunStatus;
@@ -119,6 +137,12 @@ export interface SimRunSummary {
   singleAuditor?: SimSingleAuditorSummary;
   /** Audited routine events not part of any planted scenario (flagged first, then chronological). */
   nonPlantedEvents?: SimEventResult[];
+  /** Review levels the run was scored at (older runs: absent = "standard" only). */
+  levels?: ReviewLevel[];
+  /** Level behind `decision`, `counts`, `capture` and `falsePositives` (and the Evaluation tab). */
+  primaryLevel?: ReviewLevel;
+  /** Per-level comparison, in REVIEW_LEVELS order (most to least sensitive). */
+  byLevel?: SimLevelStats[];
 }
 
 /** Contents of data/generated/sim-runs/<runId>.json and data/generated/claude-run.json. */

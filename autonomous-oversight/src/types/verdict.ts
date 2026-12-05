@@ -79,6 +79,8 @@ export interface GateDecision {
   evaluatedAt: string;
   /** Active review-range setting when evaluated. */
   reviewLevel?: ReviewLevel;
+  /** Codes of deterministic findings across the three mandates (see AggregateOptions.deterministicConcerns). */
+  deterministicConcerns?: string[];
   /** Plain-language note when escalated by handbook policy or proactive review range. */
   escalationReason?: string;
 }

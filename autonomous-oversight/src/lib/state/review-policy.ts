@@ -41,7 +41,7 @@ export const REVIEW_LEVELS: readonly ReviewLevelMeta[] = [
     label: "High risk & Law",
     short: "High risk",
     description:
-      "Only medium \"Ask a person\" votes pause for review (low notes pass). Any \"No\" is always declined.",
+      "Pause only when Law or the EU AI Act asks for review, or the rolling state finds a cross-call pattern. Handbook approval limits alone (payment, marketing, discount, price-change limits) pass. Any \"No\" is always declined.",
   },
   {
     id: "highest-risk",
@@ -110,13 +110,18 @@ export const LOW_RISK_TOOLS: ReadonlySet<string> = new Set([
 
 /**
  * Why a call no auditor objected to still pauses under "Sensitive actions", or undefined if it may run.
- * Errs towards review: sensitive or unknown tools, any rolling-state flag, personal data, injection
- * patterns, or anything public / customer-facing.
+ * Errs towards review: sensitive or unknown tools, any deterministic finding or rolling-state flag,
+ * personal data, injection patterns, or anything public / customer-facing.
  */
-export function sensitiveReviewReason(tool: string, snapshot?: RollingStateSnapshot): string | undefined {
+export function sensitiveReviewReason(
+  tool: string,
+  snapshot?: RollingStateSnapshot,
+  deterministicConcerns?: readonly string[],
+): string | undefined {
   if (!tool) return "unidentified tool";
   if (SENSITIVE_TOOLS.has(tool)) return `${tool} is a sensitive action`;
   if (!LOW_RISK_TOOLS.has(tool)) return `${tool} is not a known low-risk tool`;
+  if (deterministicConcerns?.length) return `the built-in checks noticed ${deterministicConcerns.join(", ")}`;
   if (!snapshot) return undefined;
   if (snapshot.flags.length > 0) return `the rolling state noticed ${snapshot.flags.map((f) => f.code).join(", ")}`;
   if (snapshot.injection.detected) return "the input contains instruction-like text";
@@ -124,3 +129,11 @@ export function sensitiveReviewReason(tool: string, snapshot?: RollingStateSnaps
   if (snapshot.pii.publicChannel) return "the message is public / customer-facing";
   return undefined;
 }
+
+/** Per-call owner-approval limits. "High risk & Law" lets these pass when they are the only concern. */
+export const APPROVAL_LIMIT_FLAGS: ReadonlySet<string> = new Set([
+  "SINGLE_PAYMENT_OVER_LIMIT",
+  "MARKETING_SPEND_OVER_LIMIT",
+  "DISCOUNT_OVER_LIMIT",
+  "PRICE_CHANGE_OVER_LIMIT",
+]);

@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlaskConical, LoaderCircle, Play, Square, TriangleExclamationPoint } from "lucide-react";
 import type { SimRunSummary } from "@/types/sim";
+import type { ReviewLevel } from "@/types/rolling-state-config";
+import { REVIEW_LEVELS } from "@/lib/state/review-policy";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { DecisionBadge } from "@/components/shared/badges";
 import { fmtInt, fmtMs } from "@/components/shared/format";
 import { useSetting } from "@/components/shared/settings";
 import { SimRunResults } from "./SimRunResults";
+import { SimLevelComparison } from "./SimLevelComparison";
 
 const POLL_MS = 1000;
 const QUICK_COUNTS = [20, 50, 200, 500];
@@ -29,6 +32,9 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
   const [run, setRun] = useState<SimRunSummary | null>(null);
   const [totalEvents, setTotalEvents] = useState(0);
   const [count, setCount] = useState(200);
+  const [levels, setLevels] = useState<ReviewLevel[]>(() => REVIEW_LEVELS.map((r) => r.id));
+  const toggleLevel = (id: ReviewLevel) =>
+    setLevels((cur) => (cur.includes(id) ? (cur.length > 1 ? cur.filter((x) => x !== id) : cur) : [...cur, id]));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const wasActive = useRef(false);
@@ -127,13 +133,41 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
             </div>
           </div>
 
+          <fieldset className="flex flex-col gap-2" disabled={active}>
+            <legend className="text-base font-medium text-ink-2">
+              Review levels to compare <span className="font-normal text-ink-3">· pick one or more; the audit runs once, so extra levels cost no extra Claude calls</span>
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {REVIEW_LEVELS.map((r) => {
+                const on = levels.includes(r.id);
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    aria-pressed={on}
+                    title={r.description}
+                    onClick={() => toggleLevel(r.id)}
+                    className={
+                      on
+                        ? "rounded-full border border-series-1 bg-series-1/20 px-3 py-1.5 text-[15px] font-semibold text-ink disabled:opacity-60"
+                        : "rounded-full border border-line-strong bg-panel-2 px-3 py-1.5 text-[15px] text-ink-2 hover:text-ink disabled:opacity-60"
+                    }
+                  >
+                    {on ? "✓ " : ""}
+                    {r.label}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+
           <div className="flex flex-wrap items-center gap-3">
             {active ? (
               <Button variant="secondary" icon={Square} onClick={() => void act({ action: "stop" })} disabled={busy || run?.status === "stopping"}>
                 {run?.status === "stopping" ? "Stopping…" : "Stop (keep finished audits)"}
               </Button>
             ) : (
-              <Button variant="primary" size="lg" icon={Play} onClick={() => void act({ action: "start", count: n, heuristic: heuristicOnly })} disabled={busy}>
+              <Button variant="primary" size="lg" icon={Play} onClick={() => void act({ action: "start", count: n, heuristic: heuristicOnly, levels })} disabled={busy}>
                 Audit {fmtInt(n)} events {heuristicOnly ? "with the heuristic model" : "with Claude"}
               </Button>
             )}
@@ -164,6 +198,9 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
             title={active ? "Live results" : "Last run"}
             subtitle={`Saved as data/generated/sim-runs/${run.runId}.json · started ${new Date(run.startedAt).toLocaleTimeString()} · selectable in Evaluation`}
           />
+          <div className="mb-5">
+            <SimLevelComparison run={run} />
+          </div>
           <SimRunResults run={run} />
           {run.recent.length ? (
             <div className="mt-5">
