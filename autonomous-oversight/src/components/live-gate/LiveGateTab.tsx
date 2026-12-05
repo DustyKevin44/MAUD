@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Cpu, ServerCrash, Sparkles, Split, Timer } from "lucide-react";
+import { ChevronRight, Cpu, ServerCrash, Sparkles, Timer } from "lucide-react";
 import { PRESETS, getPreset } from "@/lib/presets";
 import { BATCH_CALLS, getBatchCall } from "@/lib/batch-calls";
 import type { ClaudeCodePreToolUsePayload } from "@/types/hook-protocol";
@@ -246,22 +246,36 @@ export function LiveGateTab({
     if (live()) setBatch((b) => ({ ...b, status: "done", currentIndex: -1 }));
   }, [send, loadPreset]);
 
+  /** Stacked layout (below lg): bring the auditors into view once something is sent. Presentation only. */
+  const lanesRef = useRef<HTMLElement>(null);
+  const revealLanes = useCallback(() => {
+    if (typeof window === "undefined" || window.matchMedia("(min-width: 1024px)").matches) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    lanesRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }, []);
+
   const onLoadPreset = useCallback(
     (id: string) => {
       stopBatch();
       const p = loadPreset(id);
-      if (p && autoSend) void send(p.payload, id, false);
+      if (p && autoSend) {
+        void send(p.payload, id, false);
+        revealLanes();
+      }
     },
-    [loadPreset, autoSend, send, stopBatch],
+    [loadPreset, autoSend, send, stopBatch, revealLanes],
   );
 
   const onRunPreset = useCallback(
     (id: string) => {
       stopBatch();
       const p = loadPreset(id);
-      if (p) void send(p.payload, id, false);
+      if (p) {
+        void send(p.payload, id, false);
+        revealLanes();
+      }
     },
-    [loadPreset, send, stopBatch],
+    [loadPreset, send, stopBatch, revealLanes],
   );
 
   const onSubmit = useCallback(() => {
@@ -297,9 +311,9 @@ export function LiveGateTab({
   const model = run.phase === "running" || run.phase === "done" ? run.model : undefined;
 
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(20rem,25rem)_minmax(0,1fr)] 2xl:grid-cols-[minmax(24rem,28rem)_minmax(0,1fr)]">
-      {/* Left: what goes into the gate. */}
-      <div className="flex min-w-0 flex-col gap-5">
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(19rem,24rem)_minmax(0,1fr)] 2xl:grid-cols-[minmax(22rem,27rem)_minmax(0,1fr)]">
+      {/* Left: what the agent tries. */}
+      <div className="flex min-w-0 flex-col gap-4">
         <ToolCallInjector
           selectedPresetId={presetId}
           payloadText={payloadText}
@@ -314,35 +328,26 @@ export function LiveGateTab({
           onFormat={onFormat}
           onSubmit={onSubmit}
         />
-        <LiveFeed
-          entries={state.data?.liveLog ?? []}
-          loading={state.loading}
-          refreshing={state.refreshing}
-          error={state.error}
-          onRefresh={onRefresh}
-        />
       </div>
 
-      {/* Right, top to bottom: step 1 rolling state, step 2 the three auditors live, step 3 the aggregated decision. */}
+      {/* Right, top to bottom: the three auditors live, then the decision, then the technical background. */}
       <div className="flex min-w-0 flex-col gap-5">
-        <StateFlagsPanel snapshot={snapshot?.snapshot ?? null} stateComputeMs={snapshot?.computeMs ?? null} running={running} />
-        <section aria-label="Parallel auditors" className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="flex items-start gap-2.5 text-lg font-semibold text-ink">
-              <Split aria-hidden className="mt-0.5 size-6 shrink-0 text-sky-300" />
-              <span>
-                Step 2 · Three isolated auditors, live{" "}
-                <span className="font-normal text-ink-2">— same start line, no shared context</span>
-              </span>
-            </h3>
+        <section ref={lanesRef} aria-labelledby="lanes-title" className="flex scroll-mt-20 flex-col gap-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 id="lanes-title" className="text-[18px] font-semibold text-ink">
+                2 · The three auditors check it
+              </h3>
+              <p className="text-[14px] text-ink-3">At the same time, each on its own.</p>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               {shownEngine === "llm" ? (
                 <Badge tone="accent" icon={Sparkles} size="md" title="Each auditor makes its own streamed Claude call">
                   Claude{model ? ` · ${model}` : ""}
                 </Badge>
               ) : (
-                <Badge tone="neutral" icon={Cpu} size="md" title="Deterministic rules, no Claude calls (toggle in Gate settings)">
-                  Heuristic model
+                <Badge tone="neutral" icon={Cpu} size="md" title="Built-in rule checks, no Claude calls (switch in Settings)">
+                  Built-in checks
                 </Badge>
               )}
               {run.phase !== "idle" ? (
@@ -352,7 +357,7 @@ export function LiveGateTab({
               ) : null}
             </div>
           </div>
-          <div className="grid gap-4 xl:grid-cols-3">
+          <div className="grid gap-3 xl:grid-cols-3">
             {FAST_AUDITOR_IDS.map((id) => (
               <ParallelAuditorLane key={id} auditorId={id} lane={lanes[id]} elapsedMs={elapsedMs} />
             ))}
@@ -360,31 +365,52 @@ export function LiveGateTab({
         </section>
 
         {run.phase === "error" ? (
-          <div role="alert" className="flex items-start gap-4 rounded-2xl border-2 border-amber-400/70 bg-amber-400/10 px-6 py-5">
-            <ServerCrash aria-hidden className="size-10 shrink-0 text-amber-300" />
+          <div role="alert" className="flex items-start gap-4 rounded-[14px] border border-flag-line bg-flag-bg px-5 py-4">
+            <ServerCrash aria-hidden className="size-8 shrink-0 text-pause" />
             <div>
-              <p className="text-xl font-semibold text-ink">The gate could not be reached</p>
-              <p className="mt-1 text-lg text-amber-100">{run.message}</p>
-              <p className="mt-1 text-base text-ink-2">
-                In production the PreToolUse hook is configured with <code className="font-mono">onFailure: &quot;block&quot;</code>, so an
-                unreachable gateway fails closed.
+              <p className="text-[17px] font-semibold text-ink">The check could not be reached</p>
+              <p className="mt-1 text-[15px] text-flag-ink">{run.message}</p>
+              <p className="mt-1 text-[14px] text-ink-2">
+                With real agents the hook is set to <code className="font-mono">onFailure: &quot;block&quot;</code>, so nothing runs while the
+                check is down.
               </p>
             </div>
           </div>
         ) : null}
 
-        <GateDecisionBanner
-          phase={run.phase}
-          decision={decision}
-          roundTripMs={run.phase === "done" ? run.roundTripMs : null}
-          preset={runPreset}
-          presetEdited={run.phase !== "idle" ? run.edited : false}
-          revealComplete={!!decision}
-        />
+        <section aria-labelledby="decision-title" className="flex flex-col gap-3">
+          <h3 id="decision-title" className="text-[18px] font-semibold text-ink">
+            3 · The decision
+          </h3>
+          <GateDecisionBanner
+            phase={run.phase}
+            decision={decision}
+            roundTripMs={run.phase === "done" ? run.roundTripMs : null}
+            preset={runPreset}
+            presetEdited={run.phase !== "idle" ? run.edited : false}
+            revealComplete={!!decision}
+            technical={decision ? <AuditorRaceTimeline decision={decision} /> : null}
+          />
+          {decision && decisionFooter ? decisionFooter(decision) : null}
+        </section>
 
-        {decision && decisionFooter ? decisionFooter(decision) : null}
-
-        {decision ? <AuditorRaceTimeline decision={decision} /> : null}
+        <details className="group rounded-[14px] border border-line bg-panel">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-[14px] font-semibold text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+            <ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90" />
+            Behind the scenes
+            <span className="hidden font-normal text-ink-3 sm:inline">· the facts the auditors got, and the live request log</span>
+          </summary>
+          <div className="flex flex-col gap-5 border-t border-line p-4">
+            <StateFlagsPanel snapshot={snapshot?.snapshot ?? null} stateComputeMs={snapshot?.computeMs ?? null} running={running} />
+            <LiveFeed
+              entries={state.data?.liveLog ?? []}
+              loading={state.loading}
+              refreshing={state.refreshing}
+              error={state.error}
+              onRefresh={onRefresh}
+            />
+          </div>
+        </details>
       </div>
     </div>
   );

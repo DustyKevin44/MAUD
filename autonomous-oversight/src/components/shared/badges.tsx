@@ -24,9 +24,9 @@ import type { Severity } from "@/types/tool-call";
 import type { AuditorMode, AuditorVerdict, CitationSource, GateDecisionKind, SlowAlert } from "@/types/verdict";
 
 export const DECISION_META: Record<GateDecisionKind, { tone: Tone; icon: LucideIcon; label: string; short: string }> = {
-  BLOCKED: { tone: "block", icon: OctagonX, label: "BLOCKED", short: "Blocked" },
-  ESCALATED: { tone: "escalate", icon: Hand, label: "ESCALATED", short: "Escalated" },
-  ALLOWED: { tone: "allow", icon: ShieldCheck, label: "ALLOWED", short: "Allowed" },
+  BLOCKED: { tone: "block", icon: OctagonX, label: "Blocked", short: "Blocked" },
+  ESCALATED: { tone: "escalate", icon: Hand, label: "Paused", short: "Paused" },
+  ALLOWED: { tone: "allow", icon: ShieldCheck, label: "Allowed", short: "Allowed" },
 };
 
 export function DecisionBadge({ decision, size = "md" }: { decision: GateDecisionKind; size?: "sm" | "md" | "lg" }) {

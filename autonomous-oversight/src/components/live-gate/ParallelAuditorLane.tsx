@@ -27,6 +27,7 @@ import { Badge } from "@/components/ui/Badge";
 import { CitationBadge, LookupBadge, ModeBadge, SeverityBadge, verdictTone } from "@/components/shared/badges";
 import { fmtMs } from "@/components/shared/format";
 import { useSetting } from "@/components/shared/settings";
+import { GATE_AUDITORS } from "@/lib/ui/adapters";
 import type { LaneActivity, LaneTrace, TraceItem } from "./gate-stream";
 
 export const AUDITOR_META: Record<FastAuditorId, { icon: LucideIcon; label: string; scope: string }> = {
@@ -65,11 +66,11 @@ function ActivityChip({ activity }: { activity: LaneActivity }) {
 function VerdictHeadline({ v }: { v: AuditorVerdict }) {
   const tone = verdictTone(v);
   const Icon = v.verdict === "ALLOW" ? CircleCheck : tone === "block" ? OctagonX : Hand;
-  const word = v.verdict === "ALLOW" ? "ALLOW" : tone === "block" ? "BLOCK" : "BLOCK → ask human";
+  const word = v.verdict === "ALLOW" ? "Yes, fine" : tone === "block" ? "No, block it" : "Ask a person";
   return (
-    <div className="flex items-center gap-2.5">
-      <Icon aria-hidden className={cn("size-8 shrink-0", TONE_ICON[tone])} />
-      <span className="text-2xl font-bold tracking-tight text-ink xl:text-3xl">{word}</span>
+    <div className="flex items-center gap-2">
+      <Icon aria-hidden className={cn("size-6 shrink-0", TONE_ICON[tone])} />
+      <span className="text-[22px] font-bold tracking-tight text-ink">{word}</span>
     </div>
   );
 }
@@ -167,30 +168,31 @@ export const ParallelAuditorLane = memo(function ParallelAuditorLane({
   const v = lane.verdict;
   const tone: Tone = v ? verdictTone(v) : "neutral";
   const working = !v && lane.activity !== "idle" && lane.activity !== "error";
+  const [deepDive] = useSetting("deepDive");
 
   return (
     <article
       className={cn(
-        "flex min-w-0 flex-col gap-3 rounded-2xl border-2 p-4 transition-colors",
+        "flex min-w-0 flex-col gap-3 rounded-[14px] border-2 p-4 transition-colors",
         v ? cn(TONE_BORDER[tone], TONE_WASH[tone]) : working ? "border-series-1/60 bg-panel" : "border-line bg-panel",
       )}
     >
       <header className="flex items-start gap-3">
-        <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-panel-3">
-          <Icon aria-hidden className="size-6 text-sky-300" />
+        <div className="grid size-10 shrink-0 place-items-center rounded-[10px] border border-line-strong bg-panel-3">
+          <Icon aria-hidden className="size-5 text-ink" />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="text-lg font-semibold leading-tight text-ink">{meta.label}</h3>
-          <p className="text-[15px] text-ink-2">{meta.scope}</p>
+          <h3 className="text-[16px] font-semibold leading-tight text-ink">{GATE_AUDITORS[auditorId].name}</h3>
+          <p className="mt-0.5 text-[13px] text-ink-3">{GATE_AUDITORS[auditorId].mandate}</p>
         </div>
-        <div className="shrink-0 text-right text-2xl font-semibold tabular-nums tracking-tight text-ink">
-          {v ? fmtMs(v.latencyMs) : working ? fmtMs(elapsedMs) : "—"}
+        <div className="shrink-0 text-right text-[15px] font-semibold tabular-nums text-ink-2">
+          {v ? fmtMs(v.latencyMs) : working ? fmtMs(elapsedMs) : null}
         </div>
       </header>
 
       <div className="flex flex-wrap items-center gap-1.5">
         <ActivityChip activity={lane.activity} />
-        {lane.mode ? <ModeBadge mode={lane.mode} model={lane.model} size="sm" /> : null}
+        {lane.mode && deepDive ? <ModeBadge mode={lane.mode} model={lane.model} size="sm" /> : null}
       </div>
 
       {v ? (
@@ -199,10 +201,10 @@ export const ParallelAuditorLane = memo(function ParallelAuditorLane({
           <div>
             <SeverityBadge severity={v.severity} prefix="severity" size="sm" />
           </div>
-          <div className="text-base font-semibold leading-snug text-ink">
+          <div className="text-[15px] font-semibold leading-snug text-ink">
             {v.ruleCited || <span className="font-normal text-ink-2">No rule triggered</span>}
           </div>
-          <p className="text-base leading-snug text-ink-2">{v.reason}</p>
+          <p className="text-[14px] leading-snug text-ink-2">{v.reason}</p>
           {v.error ? (
             <p className="rounded-lg border border-amber-400/50 bg-amber-400/10 px-2.5 py-1.5 text-[15px] text-amber-100">
               {v.error.startsWith("LLM") ? v.error : `Heuristic fallback: ${v.error}`}
@@ -211,17 +213,23 @@ export const ParallelAuditorLane = memo(function ParallelAuditorLane({
         </div>
       ) : null}
 
-      <TraceBox
-        items={lane.items}
-        live={working}
-        placeholder={
-          lane.activity === "error"
-            ? "No trace: the gate request failed."
-            : "Idle. Runs in isolation: sees the payload and the rolling state, never the other auditors."
-        }
-      />
+      {lane.activity === "idle" ? (
+        <p className="text-[14px] text-ink-3">Waiting for an action. Works alone and never sees the other auditors’ answers.</p>
+      ) : (
+        <details key={String(deepDive)} open={deepDive} className="group mt-auto">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-[13px] font-semibold text-ink-3 hover:text-ink [&::-webkit-details-marker]:hidden">
+            <ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90" />
+            How it decided
+          </summary>
+          <TraceBox
+            items={lane.items}
+            live={working}
+            placeholder={lane.activity === "error" ? "No trace: the gate request failed." : "Starting…"}
+          />
+        </details>
+      )}
 
-      {v ? (
+      {v && deepDive ? (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap gap-1.5">
             <CitationBadge source={v.citationSource} size="sm" />

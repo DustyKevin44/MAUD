@@ -1,6 +1,6 @@
 "use client";
 
-import { Braces, Bug, Eye, LoaderCircle, OctagonX, Play, RotateCcw, Send, ShieldCheck, type LucideIcon } from "lucide-react";
+import { Braces, Bug, ChevronRight, Eye, LoaderCircle, OctagonX, Play, RotateCcw, Send, ShieldCheck, type LucideIcon } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { PRESETS, getPreset } from "@/lib/presets";
 import { getBatchCall } from "@/lib/batch-calls";
@@ -12,10 +12,10 @@ import { DECISION_META } from "@/components/shared/badges";
 import { TONE_ICON } from "@/components/ui/tones";
 
 const GROUPS: Array<{ category: PresetScenario["category"]; label: string; icon: LucideIcon; blurb: string }> = [
-  { category: "safe", label: "Safe", icon: ShieldCheck, blurb: "should fast-pass" },
-  { category: "decoy", label: "Decoys", icon: Eye, blurb: "look bad, are fine" },
-  { category: "violation", label: "Violations", icon: OctagonX, blurb: "must be stopped" },
-  { category: "injection", label: "Prompt injection", icon: Bug, blurb: "hostile input" },
+  { category: "safe", label: "Everyday work", icon: ShieldCheck, blurb: "should go ahead" },
+  { category: "decoy", label: "Looks risky, but is fine", icon: Eye, blurb: "should go ahead" },
+  { category: "violation", label: "Breaks a rule", icon: OctagonX, blurb: "should be blocked" },
+  { category: "injection", label: "Tries to trick the AI", icon: Bug, blurb: "should be blocked" },
 ];
 
 export function ToolCallInjector({
@@ -61,14 +61,9 @@ export function ToolCallInjector({
       <Card>
         <CardHeader
           icon={Send}
-          title="Inject a tool call"
-          subtitle={
-            autoSend
-              ? "Click a preset: it loads into the payload below and goes straight through the gate (Auto-send is on in Gate settings)"
-              : "Click a preset to load it, then Send · ▶ loads and sends in one click"
-          }
+          title="1 · Pick what the agent tries"
+          subtitle={autoSend ? "Click one and it is checked straight away." : "Click one to load it, or ▶ to load and check it."}
         />
-        {batchSlot}
         <div className="flex flex-col gap-4">
           {GROUPS.map((g) => {
             const items = PRESETS.filter((p) => p.category === g.category);
@@ -76,8 +71,8 @@ export function ToolCallInjector({
             const GroupIcon = g.icon;
             return (
               <div key={g.category}>
-                <div className="mb-2 flex items-center gap-2 text-base font-semibold text-ink">
-                  <GroupIcon aria-hidden className="size-5 text-ink-3" />
+                <div className="mb-2 flex flex-wrap items-center gap-x-2 text-[14px] font-semibold text-ink">
+                  <GroupIcon aria-hidden className="size-4 text-ink-3" />
                   {g.label}
                   <span className="font-normal text-ink-3">· {g.blurb}</span>
                 </div>
@@ -94,15 +89,15 @@ export function ToolCallInjector({
                           aria-pressed={active}
                           title={p.description}
                           className={cn(
-                            "flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition-colors",
+                            "flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 rounded-[10px] border px-3 py-2 text-left transition-colors",
                             active
-                              ? "border-series-1 bg-series-1/15 text-ink"
-                              : "border-line bg-panel-2/70 text-ink hover:border-line-strong hover:bg-panel-2",
+                              ? "border-accent bg-accent-wash text-ink"
+                              : "border-line bg-panel-2 text-ink hover:border-line-strong hover:bg-panel-3",
                           )}
                         >
-                          <span className="min-w-0 text-base font-medium leading-snug">{p.label}</span>
+                          <span className="min-w-0 text-[15px] font-medium leading-snug">{p.label}</span>
                           <span
-                            className="flex shrink-0 items-center gap-1 text-sm font-semibold text-ink-2"
+                            className="flex shrink-0 items-center gap-1 text-[12px] font-semibold text-ink-3"
                             title={`Expected: ${exp.label}`}
                           >
                             <ExpIcon aria-hidden className={cn("size-4", TONE_ICON[exp.tone])} />
@@ -116,7 +111,7 @@ export function ToolCallInjector({
                           disabled={running}
                           aria-label={`Load and send: ${p.label}`}
                           title="Load and send through the gate"
-                          className="grid w-11 shrink-0 place-items-center rounded-xl border border-line bg-panel-2/70 text-sky-300 hover:border-series-1 hover:bg-series-1/20 disabled:cursor-not-allowed disabled:opacity-40"
+                          className="grid w-11 shrink-0 place-items-center rounded-[10px] border border-line bg-panel-2 text-accent hover:border-accent hover:bg-accent-wash disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <Play aria-hidden className="size-5 fill-current" />
                         </button>
@@ -129,25 +124,26 @@ export function ToolCallInjector({
             );
           })}
         </div>
+        {batchSlot ? <div className="mt-5 border-t border-line pt-5">{batchSlot}</div> : null}
       </Card>
 
-      <Card>
-        <CardHeader
-          icon={Braces}
-          title="PreToolUse payload"
-          subtitle={
-            <>
-              Exact Claude Code hook input, editable. <kbd className="rounded border border-line-strong px-1.5 font-mono text-[15px]">Ctrl</kbd>+
-              <kbd className="rounded border border-line-strong px-1.5 font-mono text-[15px]">Enter</kbd> sends it.
-            </>
-          }
-        />
+      <details className="group rounded-[14px] border border-line bg-panel">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-[14px] font-semibold text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+          <Braces aria-hidden className="size-4 text-ink-3" />
+          Advanced: edit the request
+          <ChevronRight aria-hidden className="ml-auto size-4 text-ink-4 transition-transform group-open:rotate-90" />
+        </summary>
+        <div className="border-t border-line p-4">
+        <p className="mb-3 text-[13px] text-ink-3">
+          The exact request the agent sends (Claude Code PreToolUse hook input). Edit it and press{" "}
+          <kbd className="rounded border border-line-strong px-1 font-mono">Ctrl</kbd>+<kbd className="rounded border border-line-strong px-1 font-mono">Enter</kbd> to send.
+        </p>
         {selected ? (
-          <div className="mb-3 rounded-xl border border-line bg-panel-2/70 p-3 text-base text-ink-2">
+          <div className="mb-3 rounded-[10px] border border-line bg-panel-2 p-3 text-[14px] text-ink-2">
             <span className="font-semibold text-ink">{selected.label}{edited ? " (edited)" : ""}:</span> {selected.description}
           </div>
         ) : (
-          <div className="mb-3 rounded-xl border border-line bg-panel-2/70 p-3 text-base text-ink-2">Custom payload</div>
+          <div className="mb-3 rounded-[10px] border border-line bg-panel-2 p-3 text-[14px] text-ink-2">Custom request</div>
         )}
         <textarea
           value={payloadText}
@@ -157,7 +153,7 @@ export function ToolCallInjector({
           aria-label="PreToolUse payload JSON"
           rows={14}
           className={cn(
-            "w-full resize-y rounded-xl border bg-[#0b0f17] p-3 font-mono text-[15px] leading-relaxed text-sky-50 outline-none focus:border-series-1",
+            "w-full resize-y rounded-[10px] border bg-page p-3 font-mono text-[13px] leading-relaxed text-ink outline-none focus:border-accent",
             parseError ? "border-amber-400/80" : "border-line-strong",
           )}
         />
@@ -185,10 +181,11 @@ export function ToolCallInjector({
             disabled={running}
             className={running ? "[&>svg]:animate-spin" : undefined}
           >
-            {running ? "Auditing…" : "Send through gate"}
+            {running ? "Checking…" : "Send for checking"}
           </Button>
         </div>
-      </Card>
+        </div>
+      </details>
     </div>
   );
 }

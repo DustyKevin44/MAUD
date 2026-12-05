@@ -391,7 +391,7 @@ export function ConnectAgentWizard({ initialHandbook, companyName }: { initialHa
               variant="secondary"
               icon={busyAction === "compile" ? LoaderCircle : Sparkles}
               disabled={busyAction !== null || heuristicOnly}
-              title={heuristicOnly ? "Turn off Heuristic model in Gate settings to extract with Claude" : "Use Claude to extract rules from free-form handbook prose"}
+              title={heuristicOnly ? "Turn off “Fast mode, no AI cost” in Settings to extract with Claude" : "Use Claude to extract rules from free-form handbook prose"}
               onClick={() => void callOnboarding("compile", true)}
             >
               {busyAction === "compile" ? "Extracting…" : "Extract with Claude"}

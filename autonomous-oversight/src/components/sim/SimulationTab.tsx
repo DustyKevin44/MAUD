@@ -138,7 +138,7 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
               </Button>
             )}
             <span className="text-[15px] text-ink-2">
-              {active ? `${fmtInt(run?.completed ?? 0)} / ${fmtInt(run?.requested ?? 0)} audited` : `Estimate: ${estimate}. Engine follows the Heuristic model switch in Gate settings.`}
+              {active ? `${fmtInt(run?.completed ?? 0)} / ${fmtInt(run?.requested ?? 0)} audited` : `Estimate: ${estimate}. Uses Claude unless “Fast mode, no AI cost” is on in Settings.`}
             </span>
           </div>
 
