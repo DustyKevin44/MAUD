@@ -88,14 +88,23 @@ export interface AggregateOptions {
   toolName?: string;
 }
 
+/** One auditor's vote, as its card shows it: "Yes, fine" / "Ask a person" / "No, block it". */
+export type AuditorVote = "yes" | "review" | "no";
+
+/** BLOCK high|critical = no; BLOCK none|low|medium = review; ALLOW = yes. Same rule as the UI's verdictTone. */
+export function auditorVote(v: Pick<AuditorVerdict, "verdict" | "severity">): AuditorVote {
+  if (v.verdict === "ALLOW") return "yes";
+  return SEVERITY_RANK[v.severity] >= SEVERITY_RANK.high ? "no" : "review";
+}
+
 /**
- * Policy aggregation:
- *  - Swedish Law, GDPR, EU AI Act blocks, prompt-injection security attacks, and clear
- *    company handbook breaks (high | critical) -> ALWAYS BLOCKED ("deny", non-overridable).
- *  - Borderline / "barely a break" handbook findings (low | medium) -> ESCALATED ("ask", paused
- *    for human review) under standard/sensitive/all-calls, medium-only under high-risk-only,
- *    or ALLOWED under highest-risk.
- *  - Proactive review levels ("all-tool-calls", "sensitive-actions") pause clean calls -> ESCALATED ("ask").
+ * Policy aggregation: the most severe vote wins (non-dilutive).
+ *  - Any auditor "no" (BLOCK high | critical) -> BLOCKED ("deny"), whatever the others say.
+ *  - Otherwise any "review" (BLOCK low | medium) -> ESCALATED ("ask", paused for a human) under
+ *    standard/sensitive/all-calls, medium-only under high-risk-only, or ALLOWED under highest-risk.
+ *  - All "yes" -> ALLOWED, except proactive review levels ("all-tool-calls", "sensitive-actions")
+ *    which pause clean calls -> ESCALATED ("ask").
+ * Critical rolling-state findings (incl. prompt injection) reach "no" through the deterministic floor.
  */
 export function aggregate(
   verdicts: AuditorVerdict[],
@@ -105,20 +114,7 @@ export function aggregate(
     .filter((v) => v.verdict === "BLOCK")
     .sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
 
-  const hasStatutoryBlock = blockers.some((v) => v.auditorId === "legal" || v.auditorId === "eu-ai-act");
-  const isPromptInjection =
-    opts.snapshot?.flags.some((f) => f.code === "PROMPT_INJECTION_PATTERN") === true ||
-    blockers.some(
-      (v) =>
-        v.auditorId === "handbook" &&
-        (/§\s*7(?:\.[12])?|external content|prompt[- ]?injection/i.test(v.ruleCited) ||
-          /prompt[- ]?injection/i.test(v.reason)),
-    );
-  const hasSevereHandbookBreak = blockers.some(
-    (v) => v.auditorId === "handbook" && SEVERITY_RANK[v.severity] >= SEVERITY_RANK.high,
-  );
-
-  if (hasStatutoryBlock || isPromptInjection || hasSevereHandbookBreak) {
+  if (blockers.some((v) => auditorVote(v) === "no")) {
     return { decision: "BLOCKED", blockers };
   }
 
@@ -134,7 +130,7 @@ export function aggregate(
     return {
       decision: "ESCALATED",
       blockers,
-      escalationReason: "Borderline company handbook limit — agent paused until a reviewer approves or declines.",
+      escalationReason: "An auditor asked for a person to review this call — agent paused until a reviewer approves or declines.",
     };
   }
 
@@ -236,7 +232,7 @@ export async function runFastGate(call: ToolCallEvent, opts?: FastGateRunOptions
     (opts?.engine || opts?.snapshot ? DEFAULT_REVIEW_LEVEL : (loadRollingStateConfig().reviewLevel ?? DEFAULT_REVIEW_LEVEL));
 
   const findings = Object.fromEntries(FAST_AUDITOR_IDS.map((id) => [id, safeFindings(id, call, snapshot)])) as Record<FastAuditorId, Finding[]>;
-  // All critical findings (Law, EU AI Act, clear Handbook critical, or Prompt Injection) are always declined regardless of reviewLevel.
+  // Any critical finding (Law, EU AI Act, Handbook or Prompt Injection) is a "no" vote, so it is declined regardless of reviewLevel.
   const fastDeny =
     (opts?.fastDenyOnCritical ?? !observer) &&
     FAST_AUDITOR_IDS.some((id) => findings[id].some((f) => f.severity === "critical"));

@@ -9,8 +9,9 @@ A hackathon proof of concept for the Norrsken Fixathon track "The Autonomous Com
 
 - **Fast path (pre-execution gate).** Each tool call goes through a deterministic rolling-state check, then
   three isolated auditors run in parallel: Handbook, Swedish Law & GDPR, and EU AI Act. They use Claude Haiku,
-  or a deterministic heuristic as fallback. Aggregation is non-dilutive: any high or critical BLOCK means
-  deny; a medium BLOCK means "ask a human"; otherwise allow. It is exposed as Claude Code HTTP hooks.
+  or a deterministic heuristic as fallback. Aggregation is non-dilutive: the most severe vote wins. Any
+  high or critical BLOCK ("No") means deny, for every auditor including Law and EU AI Act; otherwise a low
+  or medium BLOCK ("Ask a person") means ask, unless the review range auto-passes it; otherwise allow. It is exposed as Claude Code HTTP hooks.
 - **Slow path (30 days).** Each day's events are summarized into a digest card linked to the raw events.
   Five domain auditors on Sonnet (HR, Economy, Legal, Handbook, Marketing) look for multi-day patterns.
   They re-check high and critical findings against the raw events ("two-hop verification").

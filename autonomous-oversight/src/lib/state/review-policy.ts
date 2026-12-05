@@ -19,35 +19,35 @@ export const REVIEW_LEVELS: readonly ReviewLevelMeta[] = [
     label: "All tool calls",
     short: "All calls",
     description:
-      "Pause every non-declined tool call for review. Law, EU AI Act and clear handbook breaks are always declined.",
+      "Pause every non-declined tool call for review. Any auditor saying \"No\" (high/critical) is always declined.",
   },
   {
     id: "sensitive-actions",
     label: "Sensitive actions",
     short: "Sensitive",
     description:
-      "Pause sensitive actions (payments, HR, shifts, pricing, email, shell/edits) plus borderline handbook limits. Clear breaks are always declined.",
+      "Pause sensitive actions (payments, HR, shifts, pricing, email, shell/edits) plus anything an auditor wants reviewed. Any \"No\" is always declined.",
   },
   {
     id: "standard",
     label: "Standard (Handbook + Law)",
     short: "Standard",
     description:
-      "Recommended: Law, EU AI Act and clear handbook breaks are always declined; borderline handbook limits pause the agent for review.",
+      "Recommended: the most severe auditor vote wins. Any \"No\" (high/critical) is declined; otherwise any \"Ask a person\" (low/medium) pauses the agent for review.",
   },
   {
     id: "high-risk-only",
     label: "High risk & Law",
     short: "High risk",
     description:
-      "Only medium borderline handbook limits pause for review (low notes pass). Clear breaks are always declined.",
+      "Only medium \"Ask a person\" votes pause for review (low notes pass). Any \"No\" is always declined.",
   },
   {
     id: "highest-risk",
     label: "Highest risk",
     short: "Highest risk",
     description:
-      "Only clear breaks (Law, EU AI Act, prompt injections & high/critical handbook) are declined; borderline limits auto-pass.",
+      "Only \"No\" votes (high/critical, incl. prompt injections) are declined; \"Ask a person\" votes auto-pass.",
   },
 ];
 
