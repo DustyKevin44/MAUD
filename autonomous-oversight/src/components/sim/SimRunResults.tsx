@@ -45,7 +45,7 @@ export function SimRunResults({ run }: { run: SimRunSummary }) {
           </Badge>
         ) : (
           <Badge tone="neutral" icon={Cpu}>
-            Heuristic model
+            Built-in checks
           </Badge>
         )}
         <span>

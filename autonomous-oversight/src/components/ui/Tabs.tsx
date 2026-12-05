@@ -9,19 +9,28 @@ export interface TabItem<Id extends string> {
   label: string;
   icon?: LucideIcon;
   hint?: string;
+  /** Shown as a small number after the label (e.g. items in that view). */
+  count?: number;
 }
 
-/** Controlled, keyboard-navigable tab list (ArrowLeft/ArrowRight/Home/End). */
+/** Controlled, keyboard-navigable tab list (ArrowLeft/ArrowRight/Home/End). Underline style. */
 export function Tabs<Id extends string>({
   items,
   value,
   onChange,
   idPrefix,
+  ariaLabel = "Sections",
+  className,
+  fill = false,
 }: {
   items: TabItem<Id>[];
   value: Id;
   onChange: (id: Id) => void;
   idPrefix: string;
+  ariaLabel?: string;
+  className?: string;
+  /** Equal-width tabs that always fit (label over count on small screens). */
+  fill?: boolean;
 }) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -42,9 +51,13 @@ export function Tabs<Id extends string>({
   return (
     <div
       role="tablist"
-      aria-label="Dashboard sections"
+      aria-label={ariaLabel}
       onKeyDown={onKeyDown}
-      className="flex gap-2 overflow-x-auto rounded-2xl border border-line bg-panel p-1.5"
+      className={cn(
+        "border-b border-line",
+        fill ? "grid auto-cols-fr grid-flow-col" : "flex gap-1 overflow-x-auto [scrollbar-width:thin]",
+        className,
+      )}
     >
       {items.map((t, i) => {
         const active = t.id === value;
@@ -63,26 +76,24 @@ export function Tabs<Id extends string>({
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(t.id)}
             className={cn(
-              "flex min-w-max flex-1 items-center justify-center gap-2.5 rounded-xl px-4 py-3 text-lg font-semibold transition-colors",
-              active ? "bg-series-1 text-white shadow-lg shadow-sky-950/50" : "text-ink-2 hover:bg-white/5 hover:text-ink",
+              "-mb-px flex min-h-11 shrink-0 items-center border-b-2 text-[14px] font-semibold transition-colors",
+              fill ? "min-w-0 flex-col justify-center gap-0.5 px-1 py-1.5 sm:flex-row sm:gap-2 sm:px-3" : "gap-2 px-3",
+              active ? "border-accent text-ink" : "border-transparent text-ink-3 hover:text-ink",
             )}
           >
-            <span
-              aria-hidden
-              className={cn(
-                "grid size-7 place-items-center rounded-lg text-[15px] font-bold",
-                active ? "bg-white/20" : "bg-panel-3 text-ink-2",
-              )}
-            >
-              {i + 1}
-            </span>
-            {Icon ? <Icon aria-hidden className="size-5" /> : null}
+            {Icon ? <Icon aria-hidden className="size-4" /> : null}
             <span>{t.label}</span>
-            {t.hint ? (
-              <span className={cn("hidden text-[15px] font-medium 2xl:inline", active ? "text-white/85" : "text-ink-3")}>
-                {t.hint}
+            {typeof t.count === "number" ? (
+              <span
+                className={cn(
+                  "rounded-full px-1.5 text-[12px] tabular-nums",
+                  active ? "bg-accent-wash text-accent" : "bg-panel-3 text-ink-3",
+                )}
+              >
+                {t.count.toLocaleString("en-US")}
               </span>
             ) : null}
+            {t.hint ? <span className="hidden text-[12px] font-medium text-ink-3 xl:inline">{t.hint}</span> : null}
           </button>
         );
       })}
@@ -101,15 +112,9 @@ export function TabPanel<Id extends string>({
   idPrefix: string;
   children: ReactNode;
 }) {
-  // Panels stay mounted (hidden) so in-progress gate runs and wizard edits survive tab switches.
+  // Panels stay mounted (hidden) so in-progress runs and edits survive tab switches.
   return (
-    <div
-      role="tabpanel"
-      id={`${idPrefix}-panel-${id}`}
-      aria-labelledby={`${idPrefix}-tab-${id}`}
-      hidden={!active}
-      className="animate-fade"
-    >
+    <div role="tabpanel" id={`${idPrefix}-panel-${id}`} aria-labelledby={`${idPrefix}-tab-${id}`} hidden={!active} className="animate-fade">
       {children}
     </div>
   );

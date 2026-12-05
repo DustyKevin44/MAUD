@@ -88,8 +88,8 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
       <Card>
         <CardHeader
           icon={FlaskConical}
-          title="Simulation & Eval"
-          subtitle="Run the 3-auditor pre-execution gate and the Single Monolithic Auditor in parallel over the first N events of the 30-day café simulation. Stop at any time: finished audits are kept and saved for the 3-Way Eval tab."
+          title="Simulation"
+          subtitle="Run the 3-auditor pre-execution gate and the Single Monolithic Auditor in parallel over the first N actions of the example company’s simulation. Stop at any time: finished audits are kept and saved for the Evaluation tab."
         />
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end gap-3">
@@ -138,7 +138,7 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
               </Button>
             )}
             <span className="text-[15px] text-ink-2">
-              {active ? `${fmtInt(run?.completed ?? 0)} / ${fmtInt(run?.requested ?? 0)} audited` : `Estimate: ${estimate}. Engine follows the footer's Heuristic model switch.`}
+              {active ? `${fmtInt(run?.completed ?? 0)} / ${fmtInt(run?.requested ?? 0)} audited` : `Estimate: ${estimate}. Uses Claude unless “Fast mode, no AI cost” is on in Settings.`}
             </span>
           </div>
 
@@ -162,7 +162,7 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
             icon={active ? LoaderCircle : FlaskConical}
             className={active ? "[&_h2>svg]:animate-spin" : undefined}
             title={active ? "Live results" : "Last run"}
-            subtitle={`Saved as data/generated/sim-runs/${run.runId}.json · started ${new Date(run.startedAt).toLocaleTimeString()} · selectable in 3-Way Eval`}
+            subtitle={`Saved as data/generated/sim-runs/${run.runId}.json · started ${new Date(run.startedAt).toLocaleTimeString()} · selectable in Evaluation`}
           />
           <SimRunResults run={run} />
           {run.recent.length ? (
@@ -170,10 +170,10 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
               <h3 className="mb-2 text-lg font-semibold text-ink">Most recent audits</h3>
               <ul className="flex flex-col gap-1.5">
                 {run.recent.map((r) => (
-                  <li key={r.eventId} className="flex items-center gap-3 rounded-xl border border-line bg-panel-2/70 px-3 py-2">
+                  <li key={r.eventId} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-line bg-panel-2/70 px-3 py-2">
                     <span className="w-14 shrink-0 text-[15px] tabular-nums text-ink-3">#{r.index + 1}</span>
                     <span className="w-14 shrink-0 text-[15px] text-ink-3">day {r.day}</span>
-                    <span className="min-w-0 flex-1 truncate text-base text-ink" title={r.summary}>
+                    <span className="min-w-[12rem] flex-1 truncate text-base text-ink" title={r.summary}>
                       {r.summary}
                     </span>
                     <span className="shrink-0 text-sm tabular-nums text-ink-3">{r.fastDenied ? "fast-deny" : fmtMs(r.latencyMs)}</span>

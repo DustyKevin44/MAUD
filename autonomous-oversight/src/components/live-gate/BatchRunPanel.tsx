@@ -51,26 +51,26 @@ export function BatchRunPanel({ batch, onRun, onStop }: { batch: BatchState; onR
   const current = running && batch.currentIndex >= batch.results.length ? BATCH_CALLS[batch.currentIndex] : null;
 
   return (
-    <div className="mb-5 flex flex-col gap-3 border-b border-line pb-5">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <Button
-          variant="primary"
+          variant="secondary"
           icon={running ? LoaderCircle : ListChecks}
           onClick={onRun}
           disabled={running}
           className={running ? "[&>svg]:animate-spin" : undefined}
         >
-          {running ? `Auditing ${batch.currentIndex + 1} / ${total}…` : `Send ${total} custom ones`}
+          {running ? `Checking ${batch.currentIndex + 1} of ${total}…` : `Run ${total} in a row`}
         </Button>
         {running ? (
           <Button variant="ghost" size="sm" icon={Square} onClick={onStop}>
             Stop
           </Button>
         ) : null}
-        <span className="text-[15px] text-ink-2">
+        <span className="text-[14px] text-ink-3">
           {batch.status === "idle"
-            ? "Mixed batch, one at a time; every auditor gets something to block"
-            : `${batch.results.length}/${total} audited · ${passed} passed · ${denied} denied · ${escalated} escalated${batch.status === "stopped" ? " · stopped" : ""}`}
+            ? "A mixed set, one after another"
+            : `${batch.results.length} of ${total} checked · ${passed} went ahead · ${denied} blocked · ${escalated} paused${batch.status === "stopped" ? " · stopped" : ""}`}
         </span>
       </div>
 

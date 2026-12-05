@@ -1,43 +1,98 @@
 @import "tailwindcss";
 
 /*
- * Projector-first dark theme.
- * Surfaces + inks are high contrast (secondary ink >= 7:1 on panels).
- * Status language: BLOCKED red · ESCALATED amber · ALLOWED green · slow-path DETECTED violet.
- * Chart series slots (validated with the dataviz palette validator, dark mode, surface #12161e):
- *   series-1 #338ced · series-2 #e76624 · series-3 #00a888
+ * Dark "control room" theme: the old projector look, refined.
+ * Status language (always with a text label or shape, never colour alone):
+ *   Blocked red · Paused amber · Detected violet · All clear green.
+ * Mark colours validated with the dataviz validator (dark, surface #11161f): all checks pass.
+ * Text inks: ink-3 (muted) >= 7:1 on panels; ink-4 is for decorative marks only.
  */
 @theme {
   --color-page: #0a0d13;
-  --color-panel: #121722;
-  --color-panel-2: #19202d;
-  --color-panel-3: #222b3b;
-  --color-line: #2a3446;
-  --color-line-strong: #3b475e;
+  --color-panel: #11161f;
+  --color-panel-2: #161c27;
+  --color-panel-3: #1e2532;
+  --color-line: #242c3a;
+  --color-line-strong: #344055;
+
   --color-ink: #f1f4f9;
   --color-ink-2: #c6cddb;
-  --color-ink-3: #a0aabd;
+  --color-ink-3: #97a1b4;
+  --color-ink-4: #667085;
 
+  /* One accent: links, selection, focus, active nav. Filled buttons use accent-strong (white text >= 4.5:1). */
+  --color-accent: #6ea8fe;
+  --color-accent-strong: #2f6fdb;
+  --color-accent-hover: #2760c4;
+  --color-accent-wash: #13203a;
+  --color-accent-line: #284780;
+
+  /* Status marks (fills, bars, dots). */
+  --color-block: #e5484d;
+  --color-pause: #d98a14;
+  --color-detect: #9b8afb;
+  --color-clear: #30a46c;
+
+  /* Status chips: solid tints so contrast is predictable. */
+  --color-block-bg: #2c1316;
+  --color-block-ink: #ffcdcd;
+  --color-block-line: #7a2a2e;
+  --color-flag-bg: #2a1f0b;
+  --color-flag-ink: #fcd9a0;
+  --color-flag-line: #6b4a12;
+  --color-detect-bg: #1f1a3d;
+  --color-detect-ink: #dcd5ff;
+  --color-detect-line: #4b3f8f;
+  --color-ok-bg: #0f2a1d;
+  --color-ok-ink: #b4ebcb;
+  --color-ok-line: #1f5c3c;
+  --color-low-bg: #1e2532;
+  --color-low-ink: #c6cddb;
+  --color-stop: #e5484d;
+
+  /* Names used by the original components (charts, rails). */
   --color-series-1: #338ced;
   --color-series-2: #e76624;
   --color-series-3: #00a888;
+  --color-status-block: #e5484d;
+  --color-status-escalate: #d98a14;
+  --color-status-allow: #30a46c;
+  --color-status-detect: #9b8afb;
 
-  --color-status-block: #dc3c3d;
-  --color-status-escalate: #fbb315;
-  --color-status-allow: #0aac23;
-  --color-status-detect: #9887ef;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  /* Type scale (px values on purpose: the rest of the layout keeps rem-based spacing). */
+  --text-body: 15px;
+  --text-body--line-height: 1.45;
+  --text-eyebrow: 12px;
+  --text-eyebrow--line-height: 1.3;
+  --text-eyebrow--letter-spacing: 0.06em;
+  --text-eyebrow--font-weight: 600;
+  --text-h2: 16px;
+  --text-h2--line-height: 1.35;
+  --text-h2--font-weight: 600;
+  --text-title: 24px;
+  --text-title--line-height: 1.2;
+  --text-title--font-weight: 700;
+  --text-verdict: 28px;
+  --text-verdict--line-height: 1.15;
+  --text-verdict--font-weight: 700;
+  --text-verdict-lg: 40px;
+  --text-verdict-lg--line-height: 1.1;
+  --text-verdict-lg--font-weight: 700;
 
-  --animate-reveal: reveal 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --radius-card: 12px;
+  --radius-control: 8px;
+
+  --animate-reveal: reveal 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-drawer: drawer-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-fade: fade-in 180ms ease-out both;
+  --animate-sheet-up: sheet-up 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-fade: fade-in 160ms ease-out both;
 
   @keyframes reveal {
     from {
       opacity: 0;
-      transform: translateY(10px) scale(0.98);
+      transform: translateY(6px);
     }
     to {
       opacity: 1;
@@ -46,12 +101,38 @@
   }
   @keyframes drawer-in {
     from {
-      transform: translateX(32px);
+      transform: translateX(24px);
       opacity: 0;
     }
     to {
       transform: none;
       opacity: 1;
+    }
+  }
+  @keyframes sheet-up {
+    from {
+      transform: translateY(32px);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+  @keyframes flow {
+    0% {
+      top: 0;
+      opacity: 0;
+    }
+    20% {
+      opacity: 1;
+    }
+    80% {
+      opacity: 1;
+    }
+    100% {
+      top: calc(100% - 6px);
+      opacity: 0;
     }
   }
   @keyframes fade-in {
@@ -64,29 +145,30 @@
   }
 }
 
-:root {
-  color-scheme: dark;
+/* next/font/local sets --font-inter on <html>; inline keeps the reference live. */
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-/* Scale everything up a notch on big projector canvases (rem-based sizing). */
-@media (min-width: 1760px) {
-  html {
-    font-size: 17px;
-  }
+:root {
+  color-scheme: dark;
 }
 
 body {
   background: var(--color-page);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
 }
 
 ::selection {
-  background: color-mix(in oklab, var(--color-series-1) 45%, transparent);
+  background: color-mix(in oklab, var(--color-accent) 40%, transparent);
+  color: var(--color-ink);
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-series-1);
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
@@ -94,11 +176,23 @@ body {
   scrollbar-color: var(--color-line-strong) transparent;
 }
 
+/* Native <dialog> sheets and dialogs: no page scroll behind an open modal. */
+html:has(dialog[open]:modal) {
+  overflow: hidden;
+}
+
+dialog::backdrop {
+  background: rgb(3 5 9 / 0.72);
+  backdrop-filter: blur(2px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
   }
 }
