@@ -51,6 +51,7 @@ export async function POST(request: Request): Promise<Response> {
             observer: send,
             signal: abort.signal,
             ...(req.reviewLevel ? { reviewLevel: req.reviewLevel } : {}),
+            ...(req.agentReviewLevels ? { agentReviewLevels: req.agentReviewLevels } : {}),
           });
           if (!abort.signal.aborted) logInspection(call, decision);
           send({ type: "decision", decision });

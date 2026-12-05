@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 
-export const VerdictEnum = z.enum(["ALLOW", "BLOCK"]);
+export const VerdictEnum = z.enum(["ALLOW", "ESCALATE", "BLOCK"]);
 export const SeverityEnum = z.enum(["none", "low", "medium", "high", "critical"]);
 
 /** Handbook Auditor (Haiku, cached handbook). */

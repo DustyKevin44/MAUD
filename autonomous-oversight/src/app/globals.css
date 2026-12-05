@@ -163,63 +163,69 @@
 
 html[data-theme="light"] {
   color-scheme: light;
-  --color-page: #f4f6fb;
+  --color-page: #e5eaf3;
   --color-panel: #ffffff;
-  --color-panel-2: #f8fafd;
-  --color-panel-3: #edf1f8;
-  --color-line: #dce3ef;
-  --color-line-strong: #c2cde0;
-  --color-code-bg: #f1f5fa;
+  --color-panel-2: #eef2f8;
+  --color-panel-3: #dde4f0;
+  --color-line: #b9c6da;
+  --color-line-strong: #8fa2bf;
+  --color-code-bg: #e9eef7;
 
-  --color-ink: #0f172a;
-  --color-ink-2: #334155;
-  --color-ink-3: #52627a;
-  --color-ink-4: #7c8ba1;
+  --color-ink: #090e1a;
+  --color-ink-2: #1e293b;
+  --color-ink-3: #42526b;
+  --color-ink-4: #64748b;
   --color-on-fill: #ffffff;
 
-  --color-accent: #1d5fd1;
-  --color-accent-strong: #1e56c5;
-  --color-accent-hover: #1746a6;
-  --color-accent-wash: #eaf1ff;
-  --color-accent-line: #b4cdfa;
+  --color-accent: #1552bf;
+  --color-accent-strong: #1749a8;
+  --color-accent-hover: #113a8a;
+  --color-accent-wash: #dbe8ff;
+  --color-accent-line: #7da9f7;
 
-  --color-block: #dc2626;
-  --color-pause: #c26a06;
+  --color-block: #c81e1e;
+  --color-pause: #b45309;
   --color-detect: #6d28d9;
   --color-clear: #15803d;
-  --color-stop: #dc2626;
+  --color-stop: #c81e1e;
 
-  --color-block-bg: #fef2f2;
-  --color-block-ink: #991b1b;
-  --color-block-line: #f5b8b8;
-  --color-flag-bg: #fffbeb;
-  --color-flag-ink: #92400e;
-  --color-flag-line: #f5d08a;
-  --color-detect-bg: #f5f3ff;
-  --color-detect-ink: #5b21b6;
-  --color-detect-line: #cfc0fb;
-  --color-ok-bg: #ecfdf3;
-  --color-ok-ink: #166534;
-  --color-ok-line: #a7e3be;
-  --color-low-bg: #edf1f8;
-  --color-low-ink: #334155;
-  --color-high-bg: #fff4ed;
-  --color-high-ink: #9a3412;
-  --color-high-line: #f9c099;
+  --color-block-bg: #fde2e2;
+  --color-block-ink: #7f1d1d;
+  --color-block-line: #e88b8b;
+  --color-flag-bg: #fef0c7;
+  --color-flag-ink: #78350f;
+  --color-flag-line: #e2a944;
+  --color-detect-bg: #ebe5ff;
+  --color-detect-ink: #4c1d95;
+  --color-detect-line: #a78bfa;
+  --color-ok-bg: #d9f7e5;
+  --color-ok-ink: #14532d;
+  --color-ok-line: #68c28d;
+  --color-low-bg: #e2e8f2;
+  --color-low-ink: #1e293b;
+  --color-high-bg: #ffe4d1;
+  --color-high-ink: #7c2d12;
+  --color-high-line: #ea9560;
 
-  --color-series-1: #1d5fd1;
-  --color-series-2: #d95d1e;
+  --color-series-1: #1552bf;
+  --color-series-2: #c2410c;
   --color-series-3: #047857;
-  --color-status-block: #dc2626;
-  --color-status-escalate: #c26a06;
+  --color-status-block: #c81e1e;
+  --color-status-escalate: #b45309;
   --color-status-allow: #15803d;
   --color-status-detect: #6d28d9;
 
-  --shadow-hero: 0 24px 60px -24px rgb(15 23 42 / 0.16);
+  --shadow-hero: 0 24px 60px -24px rgb(15 23 42 / 0.24);
 }
 
-html[data-theme="light"] :is(section, article, details, figure).bg-panel {
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px -16px rgb(15 23 42 / 0.1);
+html[data-theme="light"] header.sticky {
+  background: rgb(255 255 255 / 0.94);
+  border-bottom-color: var(--color-line-strong);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.08), 0 4px 12px -6px rgb(15 23 42 / 0.1);
+}
+
+html[data-theme="light"] :is(section, article, details, figure, div).bg-panel.border {
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08), 0 8px 20px -10px rgb(15 23 42 / 0.14);
 }
 
 body {
@@ -256,7 +262,7 @@ dialog::backdrop {
 }
 
 html[data-theme="light"] dialog::backdrop {
-  background: rgb(15 23 42 / 0.36);
+  background: rgb(15 23 42 / 0.44);
   backdrop-filter: blur(4px);
 }
 

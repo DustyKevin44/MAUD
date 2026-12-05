@@ -12,7 +12,7 @@ import { FAST_AUDITOR_IDS } from "@/types/verdict";
 import { Badge } from "@/components/ui/Badge";
 import { fmtMs, prettyJson } from "@/components/shared/format";
 import type { DashboardLoadState } from "@/components/shared/load-state";
-import { useReviewLevel, useSetting } from "@/components/shared/settings";
+import { useAgentReviewLevels, useReviewLevel, useSetting } from "@/components/shared/settings";
 import { ToolCallInjector } from "./ToolCallInjector";
 import { AuditorRaceTimeline, ParallelAuditorLane } from "./ParallelAuditorLane";
 import { StateFlagsPanel } from "./StateFlagsPanel";
@@ -85,6 +85,7 @@ export function LiveGateTab({
   const [heuristicOnly] = useSetting("heuristicOnly");
   const [autoSend] = useSetting("autoSend");
   const [reviewLevel] = useReviewLevel();
+  const [agentReviewLevels] = useAgentReviewLevels();
 
   const [presetId, setPresetId] = useState<string | null>(DEFAULT_PRESET.presetId);
   const [payloadText, setPayloadText] = useState<string>(() => prettyJson(DEFAULT_PRESET.payload));
@@ -159,7 +160,7 @@ export function LiveGateTab({
         const res = await fetch("/api/inspect/stream", {
           method: "POST",
           headers: { "content-type": "application/json", accept: "application/x-ndjson" },
-          body: JSON.stringify({ payload, forceOffline: heuristicOnly, reviewLevel }),
+          body: JSON.stringify({ payload, forceOffline: heuristicOnly, reviewLevel, agentReviewLevels }),
           signal: ctrl.signal,
         });
         if (!res.ok) throw new Error(await describeHttpError(res));
@@ -208,7 +209,7 @@ export function LiveGateTab({
         return { ok: false, error: message };
       }
     },
-    [stopTick, onDecision, heuristicOnly, reviewLevel],
+    [stopTick, onDecision, heuristicOnly, reviewLevel, agentReviewLevels],
   );
 
   const loadPreset = useCallback((id: string) => {

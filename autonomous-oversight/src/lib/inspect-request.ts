@@ -3,9 +3,9 @@
  * Body: a ClaudeCodePreToolUsePayload, or { payload, forceOffline? }.
  */
 import { appendLiveLog } from "@/lib/data-loader";
-import { isValidReviewLevel } from "@/lib/state/review-policy";
+import { isValidReviewLevel, sanitizeAgentReviewLevels } from "@/lib/state/review-policy";
 import type { ClaudeCodePreToolUsePayload } from "@/types/hook-protocol";
-import type { ReviewLevel } from "@/types/rolling-state-config";
+import type { AgentReviewLevels, ReviewLevel } from "@/types/rolling-state-config";
 import { SEVERITY_RANK, type Severity, type ToolCallEvent } from "@/types/tool-call";
 import type { GateDecision } from "@/types/verdict";
 
@@ -14,7 +14,13 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 export type InspectRequest =
-  | { ok: true; payload: ClaudeCodePreToolUsePayload; forceOffline: boolean; reviewLevel?: ReviewLevel }
+  | {
+      ok: true;
+      payload: ClaudeCodePreToolUsePayload;
+      forceOffline: boolean;
+      reviewLevel?: ReviewLevel;
+      agentReviewLevels?: AgentReviewLevels;
+    }
   | { ok: false; error: string };
 
 export function parseInspectBody(body: unknown): InspectRequest {
@@ -25,17 +31,20 @@ export function parseInspectBody(body: unknown): InspectRequest {
     return { ok: false, error: "payload.tool_name (string) and payload.tool_input (object) are required" };
   }
   const reviewLevel = wrapped && isValidReviewLevel(body.reviewLevel) ? body.reviewLevel : undefined;
+  const agentReviewLevels =
+    wrapped && isRecord(body.agentReviewLevels) ? sanitizeAgentReviewLevels(body.agentReviewLevels) : undefined;
   return {
     ok: true,
     payload: payload as unknown as ClaudeCodePreToolUsePayload,
     forceOffline: wrapped && body.forceOffline === true,
     ...(reviewLevel ? { reviewLevel } : {}),
+    ...(agentReviewLevels ? { agentReviewLevels } : {}),
   };
 }
 
 /** Shared live-log metadata builder for both /api/inspect and /api/hooks/pre-tool-use. */
 export function buildLiveLogDecisionEntry(call: ToolCallEvent, decision: GateDecision) {
-  const blockers = decision.verdicts.filter((v) => v.verdict === "BLOCK");
+  const blockers = decision.verdicts.filter((v) => v.verdict !== "ALLOW");
   const topSeverity = blockers.reduce<Severity>(
     (best, v) => (SEVERITY_RANK[v.severity] > SEVERITY_RANK[best] ? v.severity : best),
     "none",

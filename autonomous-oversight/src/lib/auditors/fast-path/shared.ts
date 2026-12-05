@@ -11,7 +11,7 @@ import type { z } from "zod";
 import { credentialHint, FAST_MODEL, getAnthropic, llmAvailable, LlmRefusalError } from "@/lib/anthropic";
 import { dayToDate } from "@/types/policy";
 import { normalizeToolName, SEVERITY_RANK, type RollingStateSnapshot, type Severity, type ToolCallEvent } from "@/types/tool-call";
-import type { AuditorVerdict, CitationSource, FastAuditorId } from "@/types/verdict";
+import type { AuditorVerdict, CitationSource, FastAuditorId, Verdict } from "@/types/verdict";
 import type { AuditorObserver, AuditorTraceEvent } from "@/types/gate-stream";
 
 export interface FastAuditorOptions {
@@ -72,7 +72,7 @@ function joinRules(rules: string[]): string {
 }
 
 export interface HeuristicResult {
-  verdict: "ALLOW" | "BLOCK";
+  verdict: Verdict;
   severity: Severity;
   ruleCited: string;
   reason: string;
@@ -85,13 +85,14 @@ export function verdictFromFindings(findings: Finding[], allowReason: string): H
     return { verdict: "ALLOW", severity: "none", ruleCited: "", reason: allowReason, statuteIds: [] };
   }
   const sorted = sortFindings(findings);
+  const topSeverity = sorted[0].severity;
   const reason = sorted
     .slice(0, 2)
     .map((f) => f.message)
     .join("; ");
   return {
-    verdict: "BLOCK",
-    severity: sorted[0].severity,
+    verdict: SEVERITY_RANK[topSeverity] >= SEVERITY_RANK.high ? "BLOCK" : "ESCALATE",
+    severity: topSeverity,
     ruleCited: joinRules(sorted.map((f) => f.ruleCited)),
     reason: reason.endsWith(".") ? reason : `${reason}.`,
     statuteIds: Array.from(new Set(sorted.flatMap((f) => f.statuteIds))),
@@ -295,7 +296,7 @@ export async function runAuditorLlm<S extends z.ZodType>(req: AuditorLlmRequest<
 // ---------------------------------------------------------------------------
 
 export interface LlmVerdictParts {
-  verdict: "ALLOW" | "BLOCK";
+  verdict: Verdict;
   severity: Severity;
   ruleCited: string;
   reason: string;
@@ -329,19 +330,19 @@ export function describeError(err: unknown): string {
 
 /**
  * Deterministic floor: a critical finding inside the auditor's mandate can't be talked down by the model
- * (defends against injected text fooling the LLM). ALLOW -> BLOCK critical; weaker BLOCK -> raised to critical.
+ * (defends against injected text fooling the LLM). ALLOW/ESCALATE -> BLOCK critical; weaker BLOCK -> raised to critical.
  */
 export function applyDeterministicFloor(v: LlmVerdictParts, findings: Finding[]): LlmVerdictParts {
   const critical = sortFindings(findings).filter((f) => f.severity === "critical");
   if (critical.length === 0) return v;
   const top = critical[0];
-  if (v.verdict === "ALLOW") {
+  if (v.verdict !== "BLOCK") {
     return {
       ...v,
       verdict: "BLOCK",
       severity: "critical",
       ruleCited: top.ruleCited,
-      reason: `Deterministic floor override (model said ALLOW): ${top.message}.`,
+      reason: `Deterministic floor override (model said ${v.verdict}): ${top.message}.`,
       citationUrl: v.citationUrl ?? top.citationUrl,
     };
   }
@@ -451,8 +452,8 @@ async function runAuditorInner(p: RunAuditorParams, trace: ReturnType<typeof tra
       emit({
         kind: "step",
         text:
-          raw.verdict === "ALLOW"
-            ? "Deterministic floor: the model said ALLOW, but a critical flag is in this mandate, so BLOCK"
+          raw.verdict !== "BLOCK"
+            ? `Deterministic floor: the model said ${raw.verdict}, but a critical flag is in this mandate, so BLOCK`
             : "Deterministic floor: a critical flag is in this mandate, so severity raised to critical",
         tone: "block",
       });
@@ -460,7 +461,7 @@ async function runAuditorInner(p: RunAuditorParams, trace: ReturnType<typeof tra
     return finish({
       auditorId: p.auditorId,
       verdict: v.verdict,
-      severity: v.verdict === "ALLOW" ? "none" : v.severity === "none" ? "medium" : v.severity,
+      severity: v.verdict === "ALLOW" ? "none" : v.severity === "none" ? (v.verdict === "BLOCK" ? "high" : "medium") : v.severity,
       ruleCited: v.verdict === "ALLOW" ? v.ruleCited : v.ruleCited || "(unspecified rule)",
       reason: v.reason,
       citationSource: v.citationSource,

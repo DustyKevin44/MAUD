@@ -7,7 +7,13 @@
  */
 import { randomUUID } from "node:crypto";
 import { currentLiveDay, loadRollingStateConfig } from "@/lib/data-loader";
-import { APPROVAL_GRACE_MULTIPLIER, APPROVAL_LIMIT_FLAGS, DEFAULT_REVIEW_LEVEL, sensitiveReviewReason } from "@/lib/state/review-policy";
+import {
+  APPROVAL_GRACE_MULTIPLIER,
+  APPROVAL_LIMIT_FLAGS,
+  DEFAULT_REVIEW_LEVEL,
+  resolveAgentReviewLevel,
+  sensitiveReviewReason,
+} from "@/lib/state/review-policy";
 import { getLiveStateEngine } from "@/lib/state/rolling-state";
 import type { ClaudeCodePostToolUsePayload, ClaudeCodePreToolUsePayload, HookResponse } from "@/types/hook-protocol";
 import type { ReviewLevel } from "@/types/rolling-state-config";
@@ -96,20 +102,20 @@ export interface AggregateOptions {
 /** One auditor's vote, as its card shows it: "Yes, fine" / "Ask a person" / "No, block it". */
 export type AuditorVote = "yes" | "review" | "no";
 
-/** BLOCK high|critical = no; BLOCK none|low|medium = review; ALLOW = yes. Same rule as the UI's verdictTone. */
+/** BLOCK -> no; ESCALATE -> review; ALLOW -> yes. Same rule as the UI's verdictTone. */
 export function auditorVote(v: Pick<AuditorVerdict, "verdict" | "severity">): AuditorVote {
   if (v.verdict === "ALLOW") return "yes";
-  return SEVERITY_RANK[v.severity] >= SEVERITY_RANK.high ? "no" : "review";
+  return v.verdict === "BLOCK" ? "no" : "review";
 }
 
 /**
  * Policy aggregation: the most severe vote wins (non-dilutive).
- *  - Any auditor "no" (BLOCK high | critical) -> BLOCKED ("deny"), whatever the others say.
- *  - Otherwise any "review" (BLOCK low | medium) -> ESCALATED ("ask", paused for a human) under
+ *  - Any auditor "no" (BLOCK) -> BLOCKED ("deny"), whatever the others say.
+ *  - Otherwise any "review" (ESCALATE) -> ESCALATED ("ask", paused for a human) under
  *    standard/sensitive/all-calls; under high-risk-only (+15% grace) and highest-risk (+20% grace),
  *    minor handbook approval-limit overruns within the grace buffer pass, while Law / EU AI Act
  *    reviews, cross-call patterns, and larger overruns still pause.
- *  - All "yes" -> ALLOWED, except proactive review levels ("all-tool-calls", "sensitive-actions")
+ *  - All "yes" (ALLOW) -> ALLOWED, except proactive review levels ("all-tool-calls", "sensitive-actions")
  *    which pause clean calls -> ESCALATED ("ask").
  * Critical rolling-state findings (incl. prompt injection) reach "no" through the deterministic floor.
  */
@@ -118,14 +124,28 @@ export function aggregate(
   opts: AggregateOptions = {},
 ): { decision: GateDecisionKind; blockers: AuditorVerdict[]; escalationReason?: string } {
   const blockers = verdicts
-    .filter((v) => v.verdict === "BLOCK")
-    .sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
-
-  if (blockers.some((v) => auditorVote(v) === "no")) {
-    return { decision: "BLOCKED", blockers };
-  }
+    .filter((v) => v.verdict !== "ALLOW")
+    .sort((a, b) => (a.verdict === b.verdict ? 0 : a.verdict === "BLOCK" ? -1 : 1) || SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
 
   const level = opts.reviewLevel ?? DEFAULT_REVIEW_LEVEL;
+  const lenientLevel = level === "high-risk-only" || level === "highest-risk";
+  const hardBlocks = blockers.filter((v) => auditorVote(v) === "no");
+
+  if (hardBlocks.length > 0) {
+    // Under High risk / Highest risk, always decline Law, EU AI Act, and critical breaches;
+    // downgrade internal handbook-only "high" declines (e.g. rolling caps, split payments) to human review.
+    const mustDecline =
+      !lenientLevel ||
+      hardBlocks.some((v) => v.auditorId !== "handbook" || v.severity === "critical");
+    if (mustDecline) {
+      return { decision: "BLOCKED", blockers };
+    }
+    return {
+      decision: "ESCALATED",
+      blockers,
+      escalationReason: "Handbook policy cap triggered under lenient review range — paused for human review instead of declined.",
+    };
+  }
 
   if (blockers.length > 0) {
     const grace = APPROVAL_GRACE_MULTIPLIER[level];
@@ -255,9 +275,14 @@ export async function runFastGate(call: ToolCallEvent, opts?: FastGateRunOptions
     ...(observer ? { observer: (event) => notify(observer, { type: "auditor", auditorId: id, event }) } : {}),
   });
 
-  const reviewLevel: ReviewLevel =
-    opts?.reviewLevel ??
-    (opts?.engine || opts?.snapshot ? DEFAULT_REVIEW_LEVEL : (loadRollingStateConfig().reviewLevel ?? DEFAULT_REVIEW_LEVEL));
+  const hasCustomOverrides = opts?.agentReviewLevels !== undefined;
+  const loadedCfg =
+    !opts?.reviewLevel || (!hasCustomOverrides && !opts?.engine && !opts?.snapshot)
+      ? loadRollingStateConfig()
+      : null;
+  const baseLevel: ReviewLevel = opts?.reviewLevel ?? loadedCfg?.reviewLevel ?? DEFAULT_REVIEW_LEVEL;
+  const overrides = opts?.agentReviewLevels ?? (opts?.engine || opts?.snapshot ? undefined : loadedCfg?.agentReviewLevels);
+  const reviewLevel: ReviewLevel = resolveAgentReviewLevel(call.actor, baseLevel, overrides);
 
   const findings = Object.fromEntries(FAST_AUDITOR_IDS.map((id) => [id, safeFindings(id, call, snapshot)])) as Record<FastAuditorId, Finding[]>;
   // Any critical finding (Law, EU AI Act, Handbook or Prompt Injection) is a "no" vote, so it is declined regardless of reviewLevel.

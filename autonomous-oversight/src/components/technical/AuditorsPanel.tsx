@@ -24,7 +24,7 @@ function PanelTitle({ eyebrow, title, sub }: { eyebrow: string; title: string; s
 
 const FLOW: Array<{ icon: typeof Cpu; title: string; body: string }> = [
   { icon: ShieldQuestion, title: "Your agent wants to act", body: "The action is held for a moment before it runs (Claude Code’s PreToolUse hook)." },
-  { icon: Gauge, title: "Recent history is added", body: "Facts from the last 7 days: spend per vendor, hours worked, personal data, trick patterns." },
+  { icon: Gauge, title: "Recent history is added", body: "Relevant daily, 7-day, 30-day & all-time facts: spend, refunds, supply, shifts, pricing, hiring, PII, and trick patterns." },
   { icon: Layers, title: "Three auditors check it", body: "Each gets the same action and facts, separately. None sees the others’ answers." },
   { icon: Microscope, title: "One no is enough", body: "Nobody can outvote an auditor that objects." },
 ];

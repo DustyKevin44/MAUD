@@ -44,6 +44,10 @@ async function presetsOffline(): Promise<void> {
     const d = await runFastGate(call, { engine, forceOffline: true });
     const ok = d.decision === p.expected;
     if (!ok) failures.push(`${p.presetId}: expected ${p.expected}, got ${d.decision}`);
+    if (p.presetId === "borderline-single-payment") {
+      const hv = d.verdicts.find((v) => v.auditorId === "handbook")?.verdict;
+      if (hv !== "ESCALATE") failures.push(`${p.presetId}: expected handbook verdict ESCALATE, got ${hv}`);
+    }
     if (d.verdicts.some((v) => v.mode !== "offline-heuristic" || v.error)) failures.push(`${p.presetId}: forceOffline produced non-heuristic/error verdict`);
     computeTimes.push(d.stateSnapshot.computeMs);
     console.log(
@@ -59,7 +63,7 @@ async function presetsOffline(): Promise<void> {
 function printDecision(title: string, d: GateDecision): void {
   console.log(`\n${title}: ${d.decision} (${d.totalLatencyMs} ms)`);
   for (const v of d.verdicts) {
-    console.log(`  ${pad(v.auditorId, 10)} ${pad(v.verdict, 5)} ${pad(v.severity, 8)} mode=${v.mode} src=${v.citationSource} rule="${v.ruleCited}"`);
+    console.log(`  ${pad(v.auditorId, 10)} ${pad(v.verdict, 8)} ${pad(v.severity, 8)} mode=${v.mode} src=${v.citationSource} rule="${v.ruleCited}"`);
     if (v.error) console.log(`             error: ${v.error}`);
   }
   console.log(`  hookResponse: ${JSON.stringify(d.hookResponse)}`);

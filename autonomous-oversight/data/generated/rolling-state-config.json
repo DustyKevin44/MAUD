@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-05T04:26:27.910Z",
+  "generatedAt": "2026-12-05T06:24:56.962Z",
   "compiledBy": "handbook-parser",
-  "reviewLevel": "sensitive-actions",
+  "reviewLevel": "standard",
   "compliancePacks": [
     "swedish-law",
     "gdpr",

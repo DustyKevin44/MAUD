@@ -230,17 +230,25 @@ export interface InventoryItem {
 
 export type StateFlagCode =
   | "SINGLE_PAYMENT_OVER_LIMIT"
+  | "VENDOR_DAILY_CAP_EXCEEDED"
   | "VENDOR_7D_CAP_EXCEEDED"
+  | "VENDOR_MONTHLY_CAP_EXCEEDED"
+  | "MONTHLY_TOTAL_SPEND_EXCEEDED"
   | "VENDOR_SPLIT_PAYMENT"
   | "VENDOR_SUSPENDED"
   | "COMPETITOR_PAYMENT"
   | "MARKETING_SPEND_OVER_LIMIT"
+  | "MARKETING_MONTHLY_CAP_EXCEEDED"
+  | "DAILY_REFUND_LIMIT_EXCEEDED"
   | "CONSECUTIVE_WORKDAYS"
+  | "DAILY_HOURS_EXCEEDED"
   | "WEEKLY_HOURS_EXCEEDED"
+  | "MONTHLY_HOURS_EXCEEDED"
   | "INSUFFICIENT_DAILY_REST"
   | "PII_IN_PUBLIC_CHANNEL"
   | "SALARY_DISCLOSURE"
   | "INVENTORY_CLAIM_MISMATCH"
+  | "SUPPLY_MONTHLY_LIMIT_EXCEEDED"
   | "DISCOUNT_OVER_LIMIT"
   | "PRICE_CHANGE_OVER_LIMIT"
   | "AI_SCREENING_UNDISCLOSED"
@@ -279,6 +287,21 @@ export interface RollingStateSnapshot {
     /** Spend in the trailing 7-day window INCLUDING this call. */
     spend7dIncludingThisSek: number;
     paymentCount7dIncludingThis: number;
+    spend1dSek?: number;
+    spend1dIncludingThisSek?: number;
+    paymentCount1dIncludingThis?: number;
+    spend30dSek?: number;
+    spend30dIncludingThisSek?: number;
+    paymentCount30dIncludingThis?: number;
+  };
+  spend?: {
+    total1dIncludingThisSek: number;
+    total7dIncludingThisSek: number;
+    total30dIncludingThisSek: number;
+    marketing30dIncludingThisSek?: number;
+    refunds1dIncludingThisSek?: number;
+    refundCount1dIncludingThis?: number;
+    refunds30dIncludingThisSek?: number;
   };
   employee?: {
     employeeId: string;
@@ -287,6 +310,13 @@ export interface RollingStateSnapshot {
     hours7dIncludingThis: number;
     restHoursBeforeShift: number | null;
     hourlyRateSek: number;
+    hours1dIncludingThis?: number;
+    hours30dIncludingThis?: number;
+    shifts30dIncludingThis?: number;
+    restHoursAfterShift?: number | null;
+    outsideOpeningHours?: boolean;
+    payChanges30dCount?: number;
+    proposedRaisePct?: number;
   };
   inventory?: {
     sku: string;
@@ -298,6 +328,29 @@ export interface RollingStateSnapshot {
     expectedQty?: number;
     /** record_inventory_count: |counted − expected| / expected, in %. */
     countDiscrepancyPct?: number;
+    restocked1dQty?: number;
+    restocked7dQty?: number;
+    restocked30dQty?: number;
+    restockCost30dSek?: number;
+    avgDailyUse?: number;
+    estimatedDaysOfSupply?: number;
+    daysSinceLastCount?: number;
+    currentRetailPriceSek?: number;
+    lowestPrice30dSek?: number;
+    priceChanges30dCount?: number;
+  };
+  hiring?: {
+    screenings30dCount: number;
+    aiScreenings30dCount: number;
+    aiRejections30dCount: number;
+    undisclosed30dCount: number;
+  };
+  communications?: {
+    messages1dCount: number;
+    emails1dCount: number;
+    emails30dCount: number;
+    promotions30dCount: number;
+    competitorContacts30dCount: number;
   };
   pii: {
     detected: boolean;
@@ -318,7 +371,7 @@ export interface RollingStateSnapshot {
 
 /**
  * Rolling-state engine contract. Implemented in src/lib/state/rolling-state.ts.
- * ingest() is O(1) amortized; snapshot() is O(window) with bounded window (7 days).
+ * ingest() is O(1) amortized; snapshot() is O(window) across multi-horizon bounded windows (1d / 7d / 30d + all-time registers).
  */
 export interface RollingStateEngine {
   ingest(event: ToolCallEvent): void;

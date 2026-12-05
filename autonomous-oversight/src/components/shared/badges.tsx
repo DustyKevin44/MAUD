@@ -124,10 +124,10 @@ export function LookupBadge({ performed, size = "md" }: { performed: boolean; si
   );
 }
 
-/** Verdict tone: BLOCK high/critical = red, BLOCK low/medium = amber (escalation), ALLOW = green. */
+/** Verdict tone: BLOCK = red, ESCALATE = amber, ALLOW = green. */
 export function verdictTone(v: Pick<AuditorVerdict, "verdict" | "severity">): Tone {
   if (v.verdict === "ALLOW") return "allow";
-  return v.severity === "high" || v.severity === "critical" ? "block" : "escalate";
+  return v.verdict === "BLOCK" ? "block" : "escalate";
 }
 
 export const KIND_META: Record<ScenarioKind | "safe", { tone: Tone; icon: LucideIcon; label: string }> = {

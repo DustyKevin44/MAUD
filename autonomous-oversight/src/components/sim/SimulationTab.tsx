@@ -4,12 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FlaskConical, LoaderCircle, Play, Square, TriangleExclamationPoint } from "lucide-react";
 import type { SimRunSummary } from "@/types/sim";
 import type { ReviewLevel } from "@/types/rolling-state-config";
-import { REVIEW_LEVELS } from "@/lib/state/review-policy";
+import { getReviewLevelMeta, REVIEW_LEVELS } from "@/lib/state/review-policy";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { DecisionBadge } from "@/components/shared/badges";
 import { fmtInt, fmtMs } from "@/components/shared/format";
-import { useSetting } from "@/components/shared/settings";
+import { useAgentReviewLevels, useReviewLevel, useSetting } from "@/components/shared/settings";
 import { SimRunResults } from "./SimRunResults";
 import { SimLevelComparison } from "./SimLevelComparison";
 
@@ -29,12 +29,17 @@ const isActive = (r: SimRunSummary | null) => r?.status === "running" || r?.stat
 
 export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) {
   const [heuristicOnly] = useSetting("heuristicOnly");
+  const [reviewLevel] = useReviewLevel();
+  const [agentReviewLevels] = useAgentReviewLevels();
   const [run, setRun] = useState<SimRunSummary | null>(null);
   const [totalEvents, setTotalEvents] = useState(0);
   const [count, setCount] = useState(200);
   const [levels, setLevels] = useState<ReviewLevel[]>(() => REVIEW_LEVELS.map((r) => r.id));
-  const toggleLevel = (id: ReviewLevel) =>
-    setLevels((cur) => (cur.includes(id) ? (cur.length > 1 ? cur.filter((x) => x !== id) : cur) : [...cur, id]));
+  const toggleLevel = (id: ReviewLevel) => {
+    if (id === reviewLevel) return;
+    setLevels((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  };
+  const activeLevels = REVIEW_LEVELS.map((r) => r.id).filter((id) => id === reviewLevel || levels.includes(id));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const wasActive = useRef(false);
@@ -95,7 +100,7 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
         <CardHeader
           icon={FlaskConical}
           title="Simulation"
-          subtitle="Run the 3-auditor pre-execution gate and the Single Monolithic Auditor in parallel over the first N actions of the example company’s simulation. Stop at any time: finished audits are kept and saved for the Evaluation tab."
+          subtitle="Runs the same active handbook, gate settings, and 3-auditor pre-execution gate used in Demo and Dashboard (in parallel with the Single Monolithic Auditor) over the first N actions. Stop at any time: finished audits are kept and saved for Test results."
         />
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end gap-3">
@@ -135,17 +140,21 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
 
           <fieldset className="flex flex-col gap-2" disabled={active}>
             <legend className="text-base font-medium text-ink-2">
-              Review levels to compare <span className="font-normal text-ink-3">· pick one or more; the audit runs once, so extra levels cost no extra Claude calls</span>
+              Review levels to compare{" "}
+              <span className="font-normal text-ink-3">
+                · uses {getReviewLevelMeta(reviewLevel).label} from Settings above as the primary level; pick extra levels to compare (no extra Claude calls)
+              </span>
             </legend>
             <div className="flex flex-wrap gap-2">
               {REVIEW_LEVELS.map((r) => {
-                const on = levels.includes(r.id);
+                const isPrimary = r.id === reviewLevel;
+                const on = activeLevels.includes(r.id);
                 return (
                   <button
                     key={r.id}
                     type="button"
                     aria-pressed={on}
-                    title={r.description}
+                    title={isPrimary ? `${r.description} (active in Settings)` : r.description}
                     onClick={() => toggleLevel(r.id)}
                     className={
                       on
@@ -155,6 +164,7 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
                   >
                     {on ? "✓ " : ""}
                     {r.label}
+                    {isPrimary ? " (active)" : ""}
                   </button>
                 );
               })}
@@ -167,8 +177,14 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
                 {run?.status === "stopping" ? "Stopping…" : "Stop (keep finished audits)"}
               </Button>
             ) : (
-              <Button variant="primary" size="lg" icon={Play} onClick={() => void act({ action: "start", count: n, heuristic: heuristicOnly, levels })} disabled={busy}>
-                Audit {fmtInt(n)} events {heuristicOnly ? "with the heuristic model" : "with Claude"}
+              <Button
+                variant="primary"
+                size="lg"
+                icon={Play}
+                onClick={() => void act({ action: "start", count: n, heuristic: heuristicOnly, reviewLevel, agentReviewLevels, levels: activeLevels })}
+                disabled={busy}
+              >
+                Audit {fmtInt(n)} events at {getReviewLevelMeta(reviewLevel).short} ({heuristicOnly ? "heuristic model" : "Claude"})
               </Button>
             )}
             <span className="text-[15px] text-ink-2">

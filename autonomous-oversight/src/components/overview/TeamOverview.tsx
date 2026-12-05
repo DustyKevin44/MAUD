@@ -29,7 +29,7 @@ import { Sheet } from "@/components/ui/Modal";
 import { cn } from "@/components/ui/cn";
 import { fmtInt, fmtTimestamp } from "@/components/shared/format";
 import { useDashboardData } from "@/components/shared/DashboardDataProvider";
-import { useReviewLevel } from "@/components/shared/settings";
+import { useAgentReviewLevels, useReviewLevel } from "@/components/shared/settings";
 import { AlertDetail } from "@/components/oversight/AlertDetail";
 import { saveLiveDecision, useLiveChecks } from "@/components/oversight/live-checks";
 import { SeverityChip, STATUS_ICON } from "@/components/oversight/pills";
@@ -732,6 +732,7 @@ export function TeamOverview() {
   const { state, refresh, refetch, onDecision } = useDashboardData();
   const { data } = state;
   const [reviewLevel] = useReviewLevel();
+  const [agentReviewLevels] = useAgentReviewLevels();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -782,7 +783,7 @@ export function TeamOverview() {
         const res = await fetch("/api/inspect", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ payload: item.payload, forceOffline: true, reviewLevel }),
+          body: JSON.stringify({ payload: item.payload, forceOffline: true, reviewLevel, agentReviewLevels }),
           signal: ctrl.signal,
         });
         if (!isAlive()) return;
@@ -828,7 +829,7 @@ export function TeamOverview() {
     if (isAlive()) {
       setPlayState({ status: "done", total: queue.length });
     }
-  }, [reviewLevel, onDecision]);
+  }, [reviewLevel, agentReviewLevels, onDecision]);
 
   const hrefWith = useCallback(
     (patch: Record<string, string | null>) => {

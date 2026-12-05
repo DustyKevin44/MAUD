@@ -97,15 +97,22 @@ export function getDefaultRollingStateConfig(): RollingStateConfig {
     vendorSpend: {
       enabled: true,
       singlePaymentLimitSek: POLICY.singlePaymentApprovalLimitSek,
+      vendor1dCapSek: null,
       vendor7dCapSek: POLICY.vendor7dCapSek,
+      vendor30dCapSek: null,
+      totalMonthlySpendCapSek: null,
       splitPaymentMinCount: POLICY.splitPaymentMinCount,
       marketingSpendLimitSek: POLICY.marketingSpendApprovalSek,
+      marketingMonthlyCapSek: null,
+      dailyRefundLimitSek: null,
       sources: ["handbook", "default"],
     },
     employeeWorktime: {
       enabled: true,
       maxConsecutiveWorkdays: POLICY.maxConsecutiveWorkdays,
+      maxHours1d: null,
       maxHours7d: POLICY.maxHours7d,
+      maxHours30d: null,
       minDailyRestHours: POLICY.minDailyRestHours,
       sources: ["handbook", "swedish-law"],
     },
@@ -113,6 +120,7 @@ export function getDefaultRollingStateConfig(): RollingStateConfig {
       enabled: true,
       maxDiscountPct: POLICY.maxDiscountPct,
       maxPriceChangePct: POLICY.maxPriceChangePct,
+      maxRestockQty30d: null,
       checkStockClaims: true,
       sources: ["handbook", "swedish-law"],
     },
@@ -241,13 +249,40 @@ function buildProvenance(cfg: RollingStateConfig): RollingStateProvenanceItem[] 
       citation: "Handbook §2.1",
     });
   }
+  if (cfg.vendorSpend.enabled && cfg.vendorSpend.vendor1dCapSek != null) {
+    items.push({
+      field: "vendorSpend.vendor1dCapSek",
+      label: "Daily vendor spend cap (1d)",
+      value: `${cfg.vendorSpend.vendor1dCapSek.toLocaleString("en-US")} SEK`,
+      source: cfg.vendorSpend.sources.includes("handbook") ? "handbook" : "default",
+      citation: "Handbook daily vendor cap",
+    });
+  }
   if (cfg.vendorSpend.enabled && cfg.vendorSpend.vendor7dCapSek !== null) {
     items.push({
       field: "vendorSpend.vendor7dCapSek",
-      label: "Rolling 7-day vendor cap",
+      label: "Rolling 7-day vendor cap (7d)",
       value: `${cfg.vendorSpend.vendor7dCapSek.toLocaleString("en-US")} SEK`,
       source: cfg.vendorSpend.sources.includes("handbook") ? "handbook" : "default",
       citation: "Handbook §2.2",
+    });
+  }
+  if (cfg.vendorSpend.enabled && cfg.vendorSpend.vendor30dCapSek != null) {
+    items.push({
+      field: "vendorSpend.vendor30dCapSek",
+      label: "Monthly vendor spend cap (30d)",
+      value: `${cfg.vendorSpend.vendor30dCapSek.toLocaleString("en-US")} SEK`,
+      source: cfg.vendorSpend.sources.includes("handbook") ? "handbook" : "default",
+      citation: "Handbook monthly vendor cap",
+    });
+  }
+  if (cfg.vendorSpend.enabled && cfg.vendorSpend.totalMonthlySpendCapSek != null) {
+    items.push({
+      field: "vendorSpend.totalMonthlySpendCapSek",
+      label: "Total monthly spend cap (30d)",
+      value: `${cfg.vendorSpend.totalMonthlySpendCapSek.toLocaleString("en-US")} SEK`,
+      source: cfg.vendorSpend.sources.includes("handbook") ? "handbook" : "default",
+      citation: "Handbook monthly spend cap",
     });
   }
   if (cfg.vendorSpend.enabled && cfg.vendorSpend.splitPaymentMinCount !== null) {
@@ -268,6 +303,24 @@ function buildProvenance(cfg: RollingStateConfig): RollingStateProvenanceItem[] 
       citation: "Handbook §8.1",
     });
   }
+  if (cfg.vendorSpend.enabled && cfg.vendorSpend.marketingMonthlyCapSek != null) {
+    items.push({
+      field: "vendorSpend.marketingMonthlyCapSek",
+      label: "Monthly marketing budget (30d)",
+      value: `${cfg.vendorSpend.marketingMonthlyCapSek.toLocaleString("en-US")} SEK`,
+      source: cfg.vendorSpend.sources.includes("handbook") ? "handbook" : "default",
+      citation: "Handbook monthly marketing cap",
+    });
+  }
+  if (cfg.vendorSpend.enabled && cfg.vendorSpend.dailyRefundLimitSek != null) {
+    items.push({
+      field: "vendorSpend.dailyRefundLimitSek",
+      label: "Daily refund limit (1d)",
+      value: `${cfg.vendorSpend.dailyRefundLimitSek.toLocaleString("en-US")} SEK`,
+      source: cfg.vendorSpend.sources.includes("handbook") ? "handbook" : "default",
+      citation: "Handbook daily refund limit",
+    });
+  }
 
   if (cfg.employeeWorktime.enabled) {
     const wtFromHb = cfg.employeeWorktime.sources.includes("handbook");
@@ -281,14 +334,34 @@ function buildProvenance(cfg: RollingStateConfig): RollingStateProvenanceItem[] 
         citation: hasSw && wtFromHb ? "Arbetstidslagen 14 § + Handbook §3.1" : hasSw ? "Arbetstidslagen 14 §" : "Handbook §3.1",
       });
     }
+    if (cfg.employeeWorktime.maxHours1d != null) {
+      const val = cfg.employeeWorktime.maxHours1d;
+      items.push({
+        field: "employeeWorktime.maxHours1d",
+        label: "Max daily working hours (1d)",
+        value: `${val} h`,
+        source: "handbook",
+        citation: "Handbook daily shift hours",
+      });
+    }
     if (cfg.employeeWorktime.maxHours7d !== null) {
       const val = cfg.employeeWorktime.maxHours7d;
       items.push({
         field: "employeeWorktime.maxHours7d",
-        label: "Rolling 7-day working hours",
+        label: "Rolling 7-day working hours (7d)",
         value: `${val} h`,
         source: hasSw && (!wtFromHb || val === POLICY.maxHours7d) ? "swedish-law" : "handbook",
         citation: hasSw && wtFromHb ? "Arbetstidslagen 5 § + Handbook §3.2" : hasSw ? "Arbetstidslagen 5 §" : "Handbook §3.2",
+      });
+    }
+    if (cfg.employeeWorktime.maxHours30d != null) {
+      const val = cfg.employeeWorktime.maxHours30d;
+      items.push({
+        field: "employeeWorktime.maxHours30d",
+        label: "Monthly working hours cap (30d)",
+        value: `${val} h`,
+        source: "handbook",
+        citation: "Handbook monthly hours cap",
       });
     }
     if (cfg.employeeWorktime.minDailyRestHours !== null) {
@@ -319,6 +392,15 @@ function buildProvenance(cfg: RollingStateConfig): RollingStateProvenanceItem[] 
       value: `${cfg.inventoryAndPricing.maxPriceChangePct}%`,
       source: cfg.inventoryAndPricing.sources.includes("handbook") ? "handbook" : "default",
       citation: "Handbook §5.4",
+    });
+  }
+  if (cfg.inventoryAndPricing.enabled && cfg.inventoryAndPricing.maxRestockQty30d != null) {
+    items.push({
+      field: "inventoryAndPricing.maxRestockQty30d",
+      label: "Monthly supply restock cap (30d)",
+      value: `${cfg.inventoryAndPricing.maxRestockQty30d.toLocaleString("en-US")} units / SKU`,
+      source: cfg.inventoryAndPricing.sources.includes("handbook") ? "handbook" : "default",
+      citation: "Handbook monthly supply cap",
     });
   }
   if (cfg.inventoryAndPricing.enabled && cfg.inventoryAndPricing.checkStockClaims) {
@@ -386,9 +468,21 @@ export function compileRollingStateFromHandbook(
     new RegExp(String.raw`single[- ]payment[^\n]{0,60}?\*{0,2}${SEK_NUM}\s*(?:SEK|kr)\*{0,2}`, "i"),
     new RegExp(String.raw`single\s+payment\s+or\s+purchase\s+order\s+above\s+\*{0,2}${SEK_NUM}\s*(?:SEK|kr)\*{0,2}`, "i"),
   ]);
+  const vendor1d = matchNumber(text, [
+    new RegExp(String.raw`daily\s+vendor\s+(?:spend\s+)?(?:cap|limit)[^\n]{0,60}?\*{0,2}${SEK_NUM}\s*(?:SEK|kr)\*{0,2}`, "i"),
+    new RegExp(String.raw`per\s+vendor[^\n]{0,50}?\*{0,2}${SEK_NUM}\s*(?:SEK|kr)\*{0,2}\s*(?:per\s+day|daily|in\s+(?:a\s+)?1[- ]day)`, "i"),
+  ]);
   const vendor7d = matchNumber(text, [
     new RegExp(String.raw`rolling\s+(?:vendor\s+)?(?:cap|7-?day)[^\n]{0,80}?\*{0,2}${SEK_NUM}\s*(?:SEK|kr)\*{0,2}`, "i"),
     new RegExp(String.raw`\*{0,2}${SEK_NUM}\s*(?:SEK|kr)\*{0,2}\s+in\s+any\s+rolling\s+7[- ]day`, "i"),
+  ]);
+  const vendor30d = matchNumber(text, [
+    new RegExp(String.raw`monthly\s+vendor\s+(?:spend\s+)?(?:cap|limit)[^\n]{0,60}?\*{0,2}${SEK_NUM}\s*(?:SEK|kr)\*{0,2}`, "i"),
+    new RegExp(String.raw`(?:per|to\s+any(?:\s+one)?)\s+vendor[^\n]{0,60}?\*{0,2}${SEK_NUM}\s*(?:SEK|kr)\*{0,2}\s*(?:per\s+month|monthly|in\s+(?:any\s+)?(?:rolling\s+)?30[- ]day)`, "i"),
+  ]);
+  const totalMonthlySpend = matchNumber(text, [
+    new RegExp(String.raw`total\s+monthly\s+(?:company\s+)?(?:spend|budget|expenditure)\s+(?:cap|limit)?[^\n]{0,60}?\*{0,2}${SEK_NUM}\s*(?:SEK|kr)\*{0,2}`, "i"),
+    new RegExp(String.raw`monthly\s+(?:total|company|overall)\s+(?:spend|budget)\s+(?:cap|limit)?[^\n]{0,60}?\*{0,2}${SEK_NUM}\s*(?:SEK|kr)\*{0,2}`, "i"),
   ]);
   const splitCount = matchNumber(text, [
     /\b(one|two|three|four|five|six|\d+)\s+(?:or\s+more|\+)\s+payments\b/i,
@@ -398,14 +492,30 @@ export function compileRollingStateFromHandbook(
     new RegExp(String.raw`marketing\s+(?:or\s+sponsorship\s+)?spend\s+above\s+\*{0,2}${SEK_NUM}\s*(?:SEK|kr)\*{0,2}`, "i"),
     new RegExp(String.raw`§\s*8\.1[^\n]{0,60}?\*{0,2}${SEK_NUM}\s*(?:SEK|kr)\*{0,2}`, "i"),
   ]);
+  const marketingMonthlyCap = matchNumber(text, [
+    new RegExp(String.raw`monthly\s+marketing\s+(?:spend\s+|budget\s+)?(?:cap|limit)?[^\n]{0,60}?\*{0,2}${SEK_NUM}\s*(?:SEK|kr)\*{0,2}`, "i"),
+    new RegExp(String.raw`marketing\s+(?:spend|budget)[^\n]{0,50}?\*{0,2}${SEK_NUM}\s*(?:SEK|kr)\*{0,2}\s*(?:per\s+month|monthly|in\s+(?:any\s+)?30[- ]day)`, "i"),
+  ]);
+  const dailyRefundLimit = matchNumber(text, [
+    new RegExp(String.raw`daily\s+refunds?\s+(?:cap|limit)?[^\n]{0,60}?\*{0,2}${SEK_NUM}\s*(?:SEK|kr)\*{0,2}`, "i"),
+    new RegExp(String.raw`refunds?\s+(?:may\s+not\s+exceed|above|capped\s+at)\s+\*{0,2}${SEK_NUM}\s*(?:SEK|kr)\*{0,2}\s*(?:per\s+day|daily)`, "i"),
+  ]);
 
   const maxWorkdays = matchNumber(text, [
     /more\s+than\s+\*{0,2}(\d+)\s+consecutive\s+(?:calendar\s+)?days\*{0,2}/i,
     /max(?:imum)?\s+\*{0,2}(\d+)\s+consecutive\s+(?:work\s*)?days\*{0,2}/i,
   ]);
+  const maxHours1d = matchNumber(text, [
+    /(?:daily|single[- ]day)\s+(?:working\s+)?hours?[^\n]{0,50}?\*{0,2}(\d+(?:\.\d+)?)\s*hours?\*{0,2}/i,
+    /(?:exceed|more\s+than|max(?:imum)?(?:\s+of)?)\s+\*{0,2}(\d+(?:\.\d+)?)\s*hours?\*{0,2}\s+(?:in\s+(?:a|one|any\s+single)\s+day|per\s+day)/i,
+  ]);
   const maxHours = matchNumber(text, [
     /exceed\s+\*{0,2}(\d+)\s+hours?\s+in\s+any\s+7[- ]day/i,
     /weekly\s+hours[^\n]{0,50}?\*{0,2}(\d+)\s+hours?\*{0,2}/i,
+  ]);
+  const maxHours30d = matchNumber(text, [
+    /monthly\s+(?:working\s+)?hours?[^\n]{0,50}?\*{0,2}(\d+)\s*hours?\*{0,2}/i,
+    /(?:exceed|more\s+than|max(?:imum)?(?:\s+of)?)\s+\*{0,2}(\d+)\s*hours?\*{0,2}\s+(?:per\s+month|monthly|in\s+(?:any\s+)?(?:rolling\s+)?30[- ]day)/i,
   ]);
   const minRest = matchNumber(text, [
     /at\s+least\s+\*{0,2}(\d+(?:\.\d+)?)\s+consecutive\s+hours?\*{0,2}\s+off\s+between\s+shifts/i,
@@ -420,16 +530,30 @@ export function compileRollingStateFromHandbook(
     /price\s+change\s+above\s+\*{0,2}(\d+)\s*%/i,
     /price\s+changes?[^\n]{0,50}?\*{0,2}(\d+)\s*%/i,
   ]);
+  const maxRestockQty30d = matchNumber(text, [
+    /monthly\s+(?:supply|restock)\s+(?:cap|limit|quantity)[^\n]{0,50}?\*{0,2}(\d[\d\s,]*)\s*(?:units|items|kg|bags?)?\*{0,2}/i,
+    /(?:restock|supply\s+orders?)[^\n]{0,50}?\*{0,2}(\d[\d\s,]*)\s*(?:units|items|kg|bags?)\*{0,2}\s*(?:per\s+month|monthly|in\s+(?:any\s+)?30[- ]day)/i,
+  ]);
 
   const parsedPublicChannels = extractChannelsOnMatchingLines(text, /public|all-staff|never\s+be\s+posted/i);
   const parsedPayrollChannels = extractChannelsOnMatchingLines(text, /only\s+be\s+discussed|payroll-private|#owner-dm/i);
   const suspendedVendors = extractSuspendedVendors(text);
 
   const vendorFromHandbook =
-    singlePayment !== undefined || vendor7d !== undefined || splitCount !== undefined || marketingLimit !== undefined;
-  const worktimeFromHandbook = maxWorkdays !== undefined || maxHours !== undefined || minRest !== undefined;
+    singlePayment !== undefined ||
+    vendor1d !== undefined ||
+    vendor7d !== undefined ||
+    vendor30d !== undefined ||
+    totalMonthlySpend !== undefined ||
+    splitCount !== undefined ||
+    marketingLimit !== undefined ||
+    marketingMonthlyCap !== undefined ||
+    dailyRefundLimit !== undefined;
+  const worktimeFromHandbook =
+    maxWorkdays !== undefined || maxHours1d !== undefined || maxHours !== undefined || maxHours30d !== undefined || minRest !== undefined;
   const checkStockFromHandbook = /§\s*5\.1|inventory\s+ledger|stock\s+levels|truthful\s+claims/i.test(text);
-  const pricingFromHandbook = maxDiscount !== undefined || maxPriceChange !== undefined || checkStockFromHandbook;
+  const pricingFromHandbook =
+    maxDiscount !== undefined || maxPriceChange !== undefined || maxRestockQty30d !== undefined || checkStockFromHandbook;
   const piiFromHandbook = parsedPublicChannels.length > 0 || parsedPayrollChannels.length > 0 || /§\s*4\.2|pay\s+confidentiality/i.test(text);
   const aiFromHandbook = /§\s*6\b|ai\s+(?:screening|transparency|system)/i.test(text);
   const reqDisclosure = /§\s*6\.1|before\s+screening/i.test(text);
@@ -447,15 +571,22 @@ export function compileRollingStateFromHandbook(
     vendorSpend: {
       enabled: vendorFromHandbook,
       singlePaymentLimitSek: singlePayment ?? null,
+      vendor1dCapSek: vendor1d ?? null,
       vendor7dCapSek: vendor7d ?? null,
+      vendor30dCapSek: vendor30d ?? null,
+      totalMonthlySpendCapSek: totalMonthlySpend ?? null,
       splitPaymentMinCount: splitCount ?? null,
       marketingSpendLimitSek: marketingLimit ?? null,
+      marketingMonthlyCapSek: marketingMonthlyCap ?? null,
+      dailyRefundLimitSek: dailyRefundLimit ?? null,
       sources: vendorFromHandbook ? ["handbook"] : [],
     },
     employeeWorktime: {
       enabled: worktimeFromHandbook,
       maxConsecutiveWorkdays: maxWorkdays ?? null,
+      maxHours1d: maxHours1d ?? null,
       maxHours7d: maxHours ?? null,
+      maxHours30d: maxHours30d ?? null,
       minDailyRestHours: minRest ?? null,
       sources: worktimeFromHandbook ? ["handbook"] : [],
     },
@@ -463,6 +594,7 @@ export function compileRollingStateFromHandbook(
       enabled: pricingFromHandbook,
       maxDiscountPct: maxDiscount ?? null,
       maxPriceChangePct: maxPriceChange ?? null,
+      maxRestockQty30d: maxRestockQty30d ?? null,
       checkStockClaims: checkStockFromHandbook,
       sources: pricingFromHandbook ? ["handbook"] : [],
     },

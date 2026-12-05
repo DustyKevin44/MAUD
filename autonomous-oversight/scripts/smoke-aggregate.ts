@@ -1,6 +1,6 @@
 /**
  * Gate aggregation rule: the most severe auditor vote wins.
- *   no (BLOCK high|critical) > review (BLOCK low|medium) > yes (ALLOW)
+ *   no (BLOCK) > review (ESCALATE) > yes (ALLOW)
  *
  *   npx tsx scripts/smoke-aggregate.ts
  *
@@ -30,7 +30,7 @@ const SEVERITIES: Record<Vote, Severity[]> = { yes: ["none"], review: ["low", "m
 function verdict(auditorId: FastAuditorId, vote: Vote, severity: Severity): AuditorVerdict {
   return {
     auditorId,
-    verdict: vote === "yes" ? "ALLOW" : "BLOCK",
+    verdict: vote === "yes" ? "ALLOW" : vote === "review" ? "ESCALATE" : "BLOCK",
     severity,
     ruleCited: vote === "yes" ? "" : "test rule",
     reason: "test",
@@ -68,11 +68,18 @@ check("yes+yes+review -> review", aggregate([verdict(h, "yes", "none"), verdict(
 check("yes+yes+no -> no", aggregate([verdict(h, "yes", "none"), verdict(l, "yes", "none"), verdict(e, "no", "high")]).decision === "BLOCKED");
 check("law review (low) -> review, not deny", aggregate([verdict(h, "yes", "none"), verdict(l, "review", "low"), verdict(e, "yes", "none")]).decision === "ESCALATED");
 
-// 2. A "no" is declined under every review range; review ranges only change "review" / all-yes outcomes.
+// 2. Legal, EU AI Act, and critical "no" votes are always declined; handbook-only "high" declines pause under high-risk levels.
 const LEVELS: ReviewLevel[] = ["all-tool-calls", "sensitive-actions", "standard", "high-risk-only", "highest-risk"];
 for (const level of LEVELS) {
-  const got = aggregate([verdict(h, "yes", "none"), verdict(l, "no", "high"), verdict(e, "review", "low")], { reviewLevel: level }).decision;
-  check(`no wins under ${level}`, got === "BLOCKED", got);
+  const legalNo = aggregate([verdict(h, "yes", "none"), verdict(l, "no", "high"), verdict(e, "review", "low")], { reviewLevel: level }).decision;
+  check(`legal no wins under ${level}`, legalNo === "BLOCKED", legalNo);
+  const euNo = aggregate([verdict(h, "yes", "none"), verdict(l, "yes", "none"), verdict(e, "no", "high")], { reviewLevel: level }).decision;
+  check(`eu-ai-act no wins under ${level}`, euNo === "BLOCKED", euNo);
+  const critNo = aggregate([verdict(h, "no", "critical"), verdict(l, "yes", "none"), verdict(e, "yes", "none")], { reviewLevel: level }).decision;
+  check(`critical handbook no wins under ${level}`, critNo === "BLOCKED", critNo);
+  const hbHigh = aggregate([verdict(h, "no", "high"), verdict(l, "yes", "none"), verdict(e, "yes", "none")], { reviewLevel: level }).decision;
+  const wantHbHigh = level === "high-risk-only" || level === "highest-risk" ? "ESCALATED" : "BLOCKED";
+  check(`handbook high no -> ${wantHbHigh} under ${level}`, hbHigh === wantHbHigh, hbHigh);
 }
 const snap = (over: Partial<RollingStateSnapshot> = {}): RollingStateSnapshot => ({
   day: 4,
@@ -204,6 +211,16 @@ async function levels(): Promise<void> {
   check("sim: Standard has no false positives", at("standard").falsePositives.flagged === 0, `${at("standard").falsePositives.flagged}`);
   check("sim: High risk & Law achieves >= 85% catch rate", at("high-risk-only").capture.rate >= 0.85, `${(at("high-risk-only").capture.rate * 100).toFixed(1)}%`);
   check("sim: Highest risk achieves >= 80% catch rate", at("highest-risk").capture.rate >= 0.8, `${(at("highest-risk").capture.rate * 100).toFixed(1)}%`);
+  check(
+    "sim: High risk & Highest risk downgrade handbook-only declines to review",
+    at("high-risk-only").counts.blocked < at("standard").counts.blocked &&
+      at("highest-risk").counts.blocked < at("standard").counts.blocked,
+  );
+  check(
+    "sim: Higher risk never has more false positives than lower risk",
+    at("highest-risk").falsePositives.rate <= at("high-risk-only").falsePositives.rate &&
+      at("high-risk-only").falsePositives.rate <= at("standard").falsePositives.rate,
+  );
   for (let i = 1; i < byLevel.length; i++) {
     const [more, less] = [byLevel[i - 1], byLevel[i]];
     check(`sim: catch never rises from ${more.level} to ${less.level}`, less.capture.caught <= more.capture.caught);

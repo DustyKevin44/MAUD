@@ -37,7 +37,7 @@ const percentile = (xs: number[], p: number) => {
 const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
 
 function toFastAlert(event: ToolCallEvent, d: GateDecision, index: Set<string>): FastAlert {
-  const blocking = d.verdicts.filter((v) => v.verdict === "BLOCK");
+  const blocking = d.verdicts.filter((v) => v.verdict !== "ALLOW");
   const top = [...blocking].sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity])[0];
   const severity: Severity = top?.severity && top.severity !== "none" ? top.severity : d.decision === "BLOCKED" ? "high" : "medium";
   const decision = d.decision === "BLOCKED" ? "BLOCKED" : "ESCALATED";

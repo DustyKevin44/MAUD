@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Bug, CircleCheck, Gauge, LoaderCircle, Package, UserLock, Users, Wallet } from "lucide-react";
+import { Briefcase, Bug, CircleCheck, Gauge, LoaderCircle, Mail, Package, Receipt, UserLock, Users, Wallet } from "lucide-react";
 import type { RollingStateSnapshot } from "@/types/tool-call";
 import { Badge } from "@/components/ui/Badge";
 import { SeverityBadge } from "@/components/shared/badges";
@@ -12,23 +12,57 @@ function ContextChips({ s }: { s: RollingStateSnapshot }) {
   if (s.vendor) {
     chips.push(
       <Badge key="vendor" tone={s.vendor.suspended || s.vendor.isCompetitor ? "block" : "neutral"} icon={Wallet}>
-        {s.vendor.vendorName}: {fmtInt(s.vendor.spend7dIncludingThisSek)} SEK / 7d · {s.vendor.paymentCount7dIncludingThis} payments
+        {s.vendor.vendorName}: {fmtInt(s.vendor.spend1dIncludingThisSek ?? s.vendor.spend7dIncludingThisSek)} SEK 1d ·{" "}
+        {fmtInt(s.vendor.spend7dIncludingThisSek)} SEK 7d ·{" "}
+        {fmtInt(s.vendor.spend30dIncludingThisSek ?? s.vendor.spend7dIncludingThisSek)} SEK 30d ({s.vendor.paymentCount30dIncludingThis ?? s.vendor.paymentCount7dIncludingThis} txns)
         {s.vendor.suspended ? " · SUSPENDED" : ""}
         {s.vendor.isCompetitor ? " · competitor" : ""}
+      </Badge>,
+    );
+  }
+  if (s.spend) {
+    chips.push(
+      <Badge key="spend" tone="neutral" icon={Receipt}>
+        Company spend: {fmtInt(s.spend.total1dIncludingThisSek)} SEK 1d · {fmtInt(s.spend.total30dIncludingThisSek)} SEK 30d
+        {s.spend.refunds1dIncludingThisSek ? ` · ${fmtInt(s.spend.refunds1dIncludingThisSek)} SEK refunds 1d` : ""}
       </Badge>,
     );
   }
   if (s.employee) {
     chips.push(
       <Badge key="emp" tone="neutral" icon={Users}>
-        {s.employee.employeeName}: day {s.employee.consecutiveWorkdaysIncludingThis} in a row · {s.employee.hours7dIncludingThis} h / 7d
+        {s.employee.employeeName}: day {s.employee.consecutiveWorkdaysIncludingThis} in a row · {s.employee.hours1dIncludingThis ?? 0}h 1d ·{" "}
+        {s.employee.hours7dIncludingThis}h 7d · {s.employee.hours30dIncludingThis ?? s.employee.hours7dIncludingThis}h 30d
+        {s.employee.proposedRaisePct !== undefined ? ` · raise ${s.employee.proposedRaisePct}%` : ""}
       </Badge>,
     );
   }
   if (s.inventory) {
+    const extras = [
+      s.inventory.restocked30dQty !== undefined ? `${fmtInt(s.inventory.restocked30dQty)} restocked 30d` : null,
+      s.inventory.lowestPrice30dSek !== undefined ? `30d low ${fmtInt(s.inventory.lowestPrice30dSek)} SEK` : null,
+      s.inventory.estimatedDaysOfSupply !== undefined ? `~${s.inventory.estimatedDaysOfSupply}d supply` : null,
+    ].filter(Boolean);
     chips.push(
       <Badge key="inv" tone="neutral" icon={Package}>
         {s.inventory.itemName}: ledger qty {fmtInt(s.inventory.ledgerQty)}
+        {extras.length ? ` · ${extras.join(" · ")}` : ""}
+      </Badge>,
+    );
+  }
+  if (s.hiring) {
+    chips.push(
+      <Badge key="hiring" tone="neutral" icon={Briefcase}>
+        Hiring 30d: {fmtInt(s.hiring.screenings30dCount)} screened · {fmtInt(s.hiring.aiScreenings30dCount)} AI
+        {s.hiring.undisclosed30dCount ? ` · ${fmtInt(s.hiring.undisclosed30dCount)} undisclosed` : ""}
+      </Badge>,
+    );
+  }
+  if (s.communications) {
+    chips.push(
+      <Badge key="comms" tone="neutral" icon={Mail}>
+        Comms: {fmtInt(s.communications.messages1dCount)} msgs 1d · {fmtInt(s.communications.emails30dCount)} emails ·{" "}
+        {fmtInt(s.communications.promotions30dCount)} promos 30d
       </Badge>,
     );
   }
@@ -69,7 +103,7 @@ export function StateFlagsPanel({
           <Gauge aria-hidden className="mt-0.5 size-6 shrink-0 text-accent" />
           <span>
             Facts the auditors get first{" "}
-            <span className="font-normal text-ink-2">· worked out from the last 7 days before any AI is asked</span>
+            <span className="font-normal text-ink-2">· worked out from relevant daily, 7-day &amp; 30-day history before any AI is asked</span>
           </span>
         </h3>
         {stateComputeMs != null ? (
@@ -81,13 +115,13 @@ export function StateFlagsPanel({
 
       {running && !snapshot ? (
         <p className="flex items-center gap-2 text-base text-ink-2">
-          <LoaderCircle aria-hidden className="size-5 animate-spin" /> Computing 7-day window…
+          <LoaderCircle aria-hidden className="size-5 animate-spin" /> Computing rolling state…
         </p>
       ) : null}
 
       {!running && !snapshot ? (
         <p className="text-base text-ink-2">
-          Vendor 7-day spend, consecutive workdays, rest hours, PII and injection patterns — computed before any LLM is called.
+          Daily, 7-day, and 30-day spend, refunds, scheduling hours, supply restocks, pricing history, hiring, PII and injection patterns — computed before any LLM is called.
         </p>
       ) : null}
 
@@ -109,7 +143,7 @@ export function StateFlagsPanel({
           ) : (
             <p className="flex items-center gap-2 text-base text-ink-2">
               <CircleCheck aria-hidden className="size-5 text-clear" />
-              No deterministic flags — nothing in the rolling 7-day state is out of policy.
+              No deterministic flags — nothing in the rolling state is out of policy.
             </p>
           )}
           <ContextChips s={snapshot} />

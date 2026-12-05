@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import { DEFAULT_REVIEW_LEVEL, isValidReviewLevel } from "@/lib/state/review-policy";
-import type { ReviewLevel } from "@/types/rolling-state-config";
+import { DEFAULT_REVIEW_LEVEL, isValidReviewLevel, sanitizeAgentReviewLevels } from "@/lib/state/review-policy";
+import type { AgentReviewLevels, ReviewLevel } from "@/types/rolling-state-config";
 
 /**
  * Dashboard settings persisted in localStorage and shared across components (footer toggles, live gate).
@@ -106,6 +106,62 @@ export function useReviewLevel(): [ReviewLevel, (next: ReviewLevel) => void] {
   );
   const set = useCallback((next: ReviewLevel) => {
     setStoredReviewLevel(next);
+  }, []);
+  return [value, set];
+}
+
+const AGENT_LEVELS_KEY = "oversight.agentReviewLevels";
+const AGENT_LEVELS_EVENT = "oversight-agent-review-levels-change";
+const EMPTY_AGENT_LEVELS: AgentReviewLevels = {};
+let agentLevelsMemRaw = "{}";
+let agentLevelsMemObj: AgentReviewLevels = EMPTY_AGENT_LEVELS;
+
+function subscribeAgentReviewLevels(cb: () => void) {
+  window.addEventListener("storage", cb);
+  window.addEventListener(AGENT_LEVELS_EVENT, cb);
+  return () => {
+    window.removeEventListener("storage", cb);
+    window.removeEventListener(AGENT_LEVELS_EVENT, cb);
+  };
+}
+
+function readAgentReviewLevels(): AgentReviewLevels {
+  try {
+    const raw = window.localStorage.getItem(AGENT_LEVELS_KEY);
+    if (raw) {
+      if (raw === agentLevelsMemRaw) return agentLevelsMemObj;
+      const sanitized = sanitizeAgentReviewLevels(JSON.parse(raw));
+      agentLevelsMemRaw = raw;
+      agentLevelsMemObj = Object.keys(sanitized).length ? sanitized : EMPTY_AGENT_LEVELS;
+      return agentLevelsMemObj;
+    }
+  } catch {
+    /* fall through */
+  }
+  return agentLevelsMemObj;
+}
+
+export function setStoredAgentReviewLevels(next: AgentReviewLevels): void {
+  const sanitized = sanitizeAgentReviewLevels(next);
+  const serialized = JSON.stringify(sanitized);
+  agentLevelsMemRaw = serialized;
+  agentLevelsMemObj = Object.keys(sanitized).length ? sanitized : EMPTY_AGENT_LEVELS;
+  try {
+    window.localStorage.setItem(AGENT_LEVELS_KEY, serialized);
+  } catch {
+    /* ignore */
+  }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(AGENT_LEVELS_EVENT));
+}
+
+export function useAgentReviewLevels(): [AgentReviewLevels, (next: AgentReviewLevels) => void] {
+  const value = useSyncExternalStore(
+    subscribeAgentReviewLevels,
+    readAgentReviewLevels,
+    () => EMPTY_AGENT_LEVELS,
+  );
+  const set = useCallback((next: AgentReviewLevels) => {
+    setStoredAgentReviewLevels(next);
   }, []);
   return [value, set];
 }

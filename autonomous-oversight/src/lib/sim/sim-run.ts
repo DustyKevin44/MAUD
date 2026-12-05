@@ -14,10 +14,11 @@ import { randomUUID } from "node:crypto";
 import { FAST_MODEL, createLimiter, llmAvailable } from "@/lib/anthropic";
 import { decisionAtLevel, runFastGate } from "@/lib/auditors/fast-path/gate-orchestrator";
 import { runSingleAuditor, type SingleAuditorOutcome } from "@/lib/auditors/fast-path/single-auditor";
-import { loadGeneratedWorkspace, writeSimRunFile } from "@/lib/data-loader";
-import { REVIEW_LEVELS } from "@/lib/state/review-policy";
+import { loadGeneratedWorkspace, loadRollingStateConfig, writeSimRunFile } from "@/lib/data-loader";
+import { DEFAULT_REVIEW_LEVEL, resolveAgentReviewLevel, REVIEW_LEVELS } from "@/lib/state/review-policy";
+import { getDefaultRollingStateConfig } from "@/lib/state/rolling-state-compiler";
 import { createRollingStateEngine } from "@/lib/state/rolling-state";
-import type { ReviewLevel } from "@/types/rolling-state-config";
+import type { AgentReviewLevels, ReviewLevel, RollingStateConfig } from "@/types/rolling-state-config";
 import type { PlantedScenario } from "@/types/dashboard";
 import type {
   SimCaptureStats,
@@ -49,8 +50,9 @@ export function normalizeLevels(levels: readonly ReviewLevel[] | undefined): Rev
   return out.length ? out : ["standard"];
 }
 
-/** Primary level: "standard" when selected (the recommended setting), otherwise the first selected. */
-export function primaryLevelOf(levels: readonly ReviewLevel[]): ReviewLevel {
+/** Primary level: explicit preferred level when selected, else "standard", else the first selected. */
+export function primaryLevelOf(levels: readonly ReviewLevel[], preferred?: ReviewLevel): ReviewLevel {
+  if (preferred && levels.includes(preferred)) return preferred;
   return levels.includes("standard") ? "standard" : levels[0];
 }
 
@@ -261,8 +263,10 @@ function toResult(
   single: SingleAuditorOutcome,
   scenarioIds: string[],
   levels: readonly ReviewLevel[],
+  primaryLevel: ReviewLevel,
+  agentReviewLevels?: AgentReviewLevels,
 ): SimEventResult {
-  const primary = primaryLevelOf(levels);
+  const effectiveLevel = resolveAgentReviewLevel(event.actor, primaryLevel, agentReviewLevels);
   const decisionsByLevel = Object.fromEntries(levels.map((l) => [l, decisionAtLevel(d, l)])) as Partial<Record<ReviewLevel, GateDecisionKind>>;
   return {
     index,
@@ -270,9 +274,9 @@ function toResult(
     day: event.day,
     toolName: event.toolName,
     summary: event.summary,
-    decision: decisionsByLevel[primary] ?? d.decision,
+    decision: decisionsByLevel[effectiveLevel] ?? decisionAtLevel(d, effectiveLevel),
     decisionsByLevel,
-    heuristicDecision: decisionAtLevel(heuristic, primary),
+    heuristicDecision: decisionAtLevel(heuristic, effectiveLevel),
     blockingAuditors: d.blockingAuditors,
     latencyMs: d.totalLatencyMs,
     llmVerdicts: d.verdicts.filter((v) => v.mode === "llm").length,
@@ -289,16 +293,23 @@ function toResult(
 }
 
 /**
- * Phase 1: deterministic replay in order -> snapshot + heuristic decision per event. The rolling state is
- * advanced with the "standard" decision whatever levels are scored, so every level sees the same state
- * and only the final decision differs (a paused call that a reviewer approves would execute anyway).
+ * Phase 1: deterministic replay in order -> snapshot + heuristic decision per event, using the active
+ * rolling-state config and review level from Settings (same as Demo/Dashboard).
  */
-export async function prepareReplay(events: ToolCallEvent[], workspace: NonNullable<ReturnType<typeof loadGeneratedWorkspace>>) {
-  const engine = createRollingStateEngine({ employees: workspace.employees, vendors: workspace.vendors, inventory: workspace.inventory });
+export async function prepareReplay(
+  events: ToolCallEvent[],
+  workspace: NonNullable<ReturnType<typeof loadGeneratedWorkspace>>,
+  opts?: { config?: RollingStateConfig; reviewLevel?: ReviewLevel; agentReviewLevels?: AgentReviewLevels },
+) {
+  const cfg = opts?.config ?? loadRollingStateConfig();
+  const baseLevel = opts?.reviewLevel ?? cfg.reviewLevel ?? DEFAULT_REVIEW_LEVEL;
+  const overrides = opts?.agentReviewLevels ?? cfg.agentReviewLevels;
+  const engine = createRollingStateEngine({ employees: workspace.employees, vendors: workspace.vendors, inventory: workspace.inventory }, cfg);
   const prepared: Array<{ event: ToolCallEvent; snapshot: RollingStateSnapshot; heuristic: GateDecision }> = [];
   for (const raw of events) {
     const event: ToolCallEvent = { ...raw, outcome: "executed" };
-    const heuristic = await runFastGate(event, { engine, forceOffline: true, reviewLevel: "standard" });
+    const effectiveLevel = resolveAgentReviewLevel(event.actor, baseLevel, overrides);
+    const heuristic = await runFastGate(event, { engine, forceOffline: true, reviewLevel: effectiveLevel });
     prepared.push({ event, snapshot: heuristic.stateSnapshot, heuristic });
     engine.ingest({ ...event, outcome: heuristic.decision === "ALLOWED" ? "executed" : heuristic.decision === "BLOCKED" ? "blocked" : "escalated" });
   }
@@ -307,26 +318,47 @@ export async function prepareReplay(events: ToolCallEvent[], workspace: NonNulla
 
 /**
  * Heuristic-only run held in memory (nothing saved, no Claude) — used by scripts/smoke-aggregate.ts to
- * check catch and false-positive rates per level with exactly the Simulation tab's code path.
+ * check catch and false-positive rates per level with the Simulation tab's code path against the default ruleset.
  */
-export async function simulateOffline(levels: readonly ReviewLevel[], count?: number) {
+export async function simulateOffline(
+  levels: readonly ReviewLevel[],
+  count?: number,
+  opts?: { config?: RollingStateConfig; reviewLevel?: ReviewLevel },
+) {
   const workspace = loadGeneratedWorkspace();
   if (!workspace) throw new Error("data/generated/workspace-30d.json not found");
   const lv = normalizeLevels(levels);
-  const prepared = await prepareReplay(workspace.events.slice(0, count ?? workspace.events.length), workspace);
+  const primary = primaryLevelOf(lv, opts?.reviewLevel);
+  const cfg = opts?.config ?? getDefaultRollingStateConfig();
+  const prepared = await prepareReplay(workspace.events.slice(0, count ?? workspace.events.length), workspace, {
+    config: cfg,
+    reviewLevel: primary,
+  });
   const { scenarioIdsByEvent } = buildScenarioSets(workspace.scenarios);
   const results: SimEventResult[] = [];
   for (const [index, p] of prepared.entries()) {
     const single = await runSingleAuditor(p.event, workspace, { forceOffline: true });
-    results.push(toResult(index, p.event, p.heuristic, p.heuristic, single, scenarioIdsByEvent.get(p.event.eventId) ?? [], lv));
+    results.push(toResult(index, p.event, p.heuristic, p.heuristic, single, scenarioIdsByEvent.get(p.event.eventId) ?? [], lv, primary));
   }
   return { results, byLevel: computeLevelStats(workspace.scenarios, results, lv), scenarios: workspace.scenarios };
 }
 
-async function execute(job: Job, events: ToolCallEvent[], workspace: NonNullable<ReturnType<typeof loadGeneratedWorkspace>>, useLlm: boolean) {
-  const prepared = await prepareReplay(events, workspace);
+async function execute(
+  job: Job,
+  events: ToolCallEvent[],
+  workspace: NonNullable<ReturnType<typeof loadGeneratedWorkspace>>,
+  useLlm: boolean,
+  activeConfig: RollingStateConfig,
+  primaryLevel: ReviewLevel,
+  agentReviewLevels?: AgentReviewLevels,
+) {
+  const prepared = await prepareReplay(events, workspace, {
+    config: activeConfig,
+    reviewLevel: primaryLevel,
+    agentReviewLevels,
+  });
   const { scenarioIdsByEvent } = buildScenarioSets(workspace.scenarios);
-  const levels = job.summary.levels ?? ["standard"];
+  const levels = job.summary.levels ?? [primaryLevel];
 
   // Phase 2: Two-Speed Gateway and Single Monolithic Auditor in parallel per event. The gate audits once;
   // its votes are then scored at every selected level (no extra Claude calls per level).
@@ -335,12 +367,13 @@ async function execute(job: Job, events: ToolCallEvent[], workspace: NonNullable
     prepared.map((p, index) =>
       limit(async () => {
         if (job.stopRequested) return;
+        const effectiveLevel = resolveAgentReviewLevel(p.event.actor, primaryLevel, agentReviewLevels);
         const [d, single] = await Promise.all([
-          useLlm ? runFastGate(p.event, { snapshot: p.snapshot, reviewLevel: "standard" }) : Promise.resolve(p.heuristic),
+          useLlm ? runFastGate(p.event, { snapshot: p.snapshot, reviewLevel: effectiveLevel }) : Promise.resolve(p.heuristic),
           runSingleAuditor(p.event, workspace, { forceOffline: !useLlm }),
         ]);
         const sids = scenarioIdsByEvent.get(p.event.eventId) ?? [];
-        job.results.push(toResult(index, p.event, d, p.heuristic, single, sids, levels));
+        job.results.push(toResult(index, p.event, d, p.heuristic, single, sids, levels, primaryLevel, agentReviewLevels));
         if (job.results.length % SAVE_EVERY === 0) save(job);
         else refresh(job);
       }),
@@ -361,13 +394,20 @@ export function simRunActive(): boolean {
 }
 
 /** Starts a run in the background. Throws if one is active or the workspace is missing. */
-export function startSimRun(requested: number, opts: { heuristic: boolean; levels?: readonly ReviewLevel[] }): SimRunSummary {
+export function startSimRun(
+  requested: number,
+  opts: { heuristic: boolean; reviewLevel?: ReviewLevel; agentReviewLevels?: AgentReviewLevels; levels?: readonly ReviewLevel[] },
+): SimRunSummary {
   if (simRunActive()) throw new Error("A run is already in progress; stop it first.");
   const workspace = loadGeneratedWorkspace();
   if (!workspace) throw new Error("data/generated/workspace-30d.json not found. Run `npm run generate` first.");
   const n = Math.max(1, Math.min(workspace.events.length, Math.floor(requested)));
   const useLlm = !opts.heuristic && llmAvailable();
-  const levels = normalizeLevels(opts.levels);
+  const activeConfig = loadRollingStateConfig();
+  const primaryLevel: ReviewLevel = opts.reviewLevel ?? activeConfig.reviewLevel ?? DEFAULT_REVIEW_LEVEL;
+  const agentReviewLevels: AgentReviewLevels = opts.agentReviewLevels ?? activeConfig.agentReviewLevels ?? {};
+  const overrideTargets = Object.values(agentReviewLevels).filter((lv): lv is ReviewLevel => lv !== undefined);
+  const levels = normalizeLevels([...(opts.levels ?? [primaryLevel]), primaryLevel, ...overrideTargets]);
   const job: Job = {
     stopRequested: false,
     results: [],
@@ -393,12 +433,12 @@ export function startSimRun(requested: number, opts: { heuristic: boolean; level
       scenarios: [],
       recent: [],
       levels,
-      primaryLevel: primaryLevelOf(levels),
+      primaryLevel,
     },
   };
   g.__oversightSimJob = job;
 
-  void execute(job, workspace.events.slice(0, n), workspace, useLlm)
+  void execute(job, workspace.events.slice(0, n), workspace, useLlm, activeConfig, primaryLevel, agentReviewLevels)
     .then(() => {
       job.summary.status = job.stopRequested ? "stopped" : "done";
     })

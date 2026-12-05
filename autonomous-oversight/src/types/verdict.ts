@@ -2,7 +2,7 @@
  * LOCKED CONTRACT (Phase 1) — auditor verdicts, gate decisions and alerts.
  */
 import type { HookResponse } from "./hook-protocol";
-import type { ReviewLevel } from "./rolling-state-config";
+import type { AgentReviewLevels, ReviewLevel } from "./rolling-state-config";
 import type { RollingStateEngine, RollingStateSnapshot, Severity, ToolCallEvent } from "./tool-call";
 
 export type FastAuditorId = "handbook" | "legal" | "eu-ai-act";
@@ -25,7 +25,7 @@ export const SLOW_AUDITOR_LABELS: Record<SlowAuditorId, string> = {
   marketing: "Marketing Auditor",
 };
 
-export type Verdict = "ALLOW" | "BLOCK";
+export type Verdict = "ALLOW" | "ESCALATE" | "BLOCK";
 
 /**
  * cached-handbook: citation came from the prompt-cached company handbook.
@@ -57,8 +57,8 @@ export interface AuditorVerdict {
 }
 
 /**
- * BLOCKED   = any auditor BLOCK with severity high|critical (non-dilutive) -> permissionDecision "deny".
- * ESCALATED = any auditor BLOCK with severity low|medium (no high/critical) -> permissionDecision "ask".
+ * BLOCKED   = any auditor BLOCK (non-dilutive) -> permissionDecision "deny".
+ * ESCALATED = any auditor ESCALATE (and no BLOCK), or proactive review level -> permissionDecision "ask".
  * ALLOWED   = all auditors ALLOW -> {}.
  */
 export type GateDecisionKind = "BLOCKED" | "ESCALATED" | "ALLOWED";
@@ -99,6 +99,8 @@ export interface FastGateOptions {
   ingestAfter?: boolean;
   /** Override the active oversight review level (defaults to disk config or "standard"). */
   reviewLevel?: ReviewLevel;
+  /** Optional per-agent / department review-level overrides (defaults to disk config when omitted). */
+  agentReviewLevels?: AgentReviewLevels;
 }
 
 // ---------------------------------------------------------------------------

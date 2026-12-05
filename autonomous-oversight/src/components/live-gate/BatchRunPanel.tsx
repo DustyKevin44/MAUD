@@ -26,7 +26,7 @@ export const IDLE_BATCH: BatchState = { status: "idle", currentIndex: -1, result
 
 function ReviewRequested({ decision }: { decision: GateDecision }) {
   const who = decision.blockingAuditors.map((id) => AUDITOR_META[id]?.label ?? id).join(" · ");
-  const rule = decision.verdicts.find((v) => v.verdict === "BLOCK" && v.ruleCited)?.ruleCited;
+  const rule = decision.verdicts.find((v) => v.verdict !== "ALLOW" && v.ruleCited)?.ruleCited;
   return (
     <div className="ml-8 mt-1.5 flex items-start gap-2 rounded-lg border border-flag-line bg-flag-bg px-2.5 py-1.5 text-[15px]">
       <Hand aria-hidden className="mt-0.5 size-4 shrink-0 text-pause" />

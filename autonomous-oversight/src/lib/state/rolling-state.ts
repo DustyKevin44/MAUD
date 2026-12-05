@@ -240,6 +240,14 @@ const FLAG_PRIORITY: Record<string, number> = {
   AI_SCREENING_UNDISCLOSED: 8,
   INSUFFICIENT_DAILY_REST: 9,
   VENDOR_7D_CAP_EXCEEDED: 10,
+  VENDOR_DAILY_CAP_EXCEEDED: 10,
+  VENDOR_MONTHLY_CAP_EXCEEDED: 11,
+  MONTHLY_TOTAL_SPEND_EXCEEDED: 12,
+  MARKETING_MONTHLY_CAP_EXCEEDED: 12,
+  DAILY_REFUND_LIMIT_EXCEEDED: 13,
+  DAILY_HOURS_EXCEEDED: 10,
+  MONTHLY_HOURS_EXCEEDED: 12,
+  SUPPLY_MONTHLY_LIMIT_EXCEEDED: 12,
   COMPETITOR_PRICE_CONTACT: 3,
   DUPLICATE_PAYMENT: 5,
   PRICE_REFERENCE_MISMATCH: 7,
@@ -310,7 +318,15 @@ interface EmployeeBook {
   shiftsByDay: Map<number, ShiftEntry[]>;
   /** update_payroll events / private pay messages naming the employee. */
   payrollEvidence: string[];
+  payChanges: Array<{ day: number; eventId: string; prevRate: number; newRate: number }>;
   hourlyRateSek?: number;
+}
+
+interface RestockEntry {
+  eventId: string;
+  day: number;
+  qty: number;
+  costSek: number;
 }
 
 interface SkuBook {
@@ -318,6 +334,8 @@ interface SkuBook {
   retailPriceSek?: number;
   /** Retail prices charged, by sim day (day 0 = starting price). For 30-day reference-price checks. */
   priceHistory: Array<{ day: number; priceSek: number; eventId?: string }>;
+  /** Executed restocks bucketed by day for 1d / 7d / 30d supply tracking. */
+  restocksByDay: Map<number, RestockEntry[]>;
   /** Last physical count and units restocked since — with avgDailyUse, the expected stock for the next count. */
   lastCount?: { day: number; qty: number; eventId: string };
   restockedSinceCount: number;
@@ -326,6 +344,15 @@ interface SkuBook {
   /** Most recent count + restocks after it (bounded). */
   evidence: string[];
   lastCountEventId?: string;
+}
+
+function entriesInWindow<T>(byDay: Map<number, T[]>, day: number, windowDays: number): T[] {
+  const out: T[] = [];
+  for (let d = day - (windowDays - 1); d <= day; d++) {
+    const list = byDay.get(d);
+    if (list) out.push(...list);
+  }
+  return out;
 }
 
 interface ResolvedVendor {
@@ -450,8 +477,12 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
   }
 
   const vendorBooks = new Map<string, VendorBook>();
+  const companySpendByDay = new Map<number, SpendEntry[]>();
+  const refundsByDay = new Map<number, Array<{ eventId: string; day: number; amountSek: number }>>();
   const employeeBooks = new Map<string, EmployeeBook>();
   const skuBooks = new Map<string, SkuBook>();
+  const hiringByDay = new Map<number, Array<{ eventId: string; day: number; ai: boolean; rejected: boolean; undisclosed: boolean }>>();
+  const commsByDay = new Map<number, Array<{ eventId: string; day: number; kind: "slack" | "email" | "promo" }>>();
   const aiScreeningEvidence: string[] = [];
   /**
    * Contacts with competitors (payments, sponsorships, emails) — recorded even when the gate blocked or paused
@@ -466,11 +497,12 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
       retailPriceSek: item.retailPriceSek,
       evidence: [],
       priceHistory: item.retailPriceSek > 0 ? [{ day: 0, priceSek: item.retailPriceSek }] : [],
+      restocksByDay: new Map(),
       restockedSinceCount: 0,
     });
   }
   for (const e of seed.employees) {
-    employeeBooks.set(e.employeeId, { shiftsByDay: new Map(), payrollEvidence: [], hourlyRateSek: e.hourlyRateSek });
+    employeeBooks.set(e.employeeId, { shiftsByDay: new Map(), payrollEvidence: [], payChanges: [], hourlyRateSek: e.hourlyRateSek });
   }
 
   // ---- resolution helpers -------------------------------------------------
@@ -567,7 +599,7 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
   function employeeBook(key: string): EmployeeBook {
     let b = employeeBooks.get(key);
     if (!b) {
-      b = { shiftsByDay: new Map(), payrollEvidence: [] };
+      b = { shiftsByDay: new Map(), payrollEvidence: [], payChanges: [] };
       employeeBooks.set(key, b);
     }
     return b;
@@ -576,7 +608,7 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
   function skuBook(sku: string): SkuBook {
     let b = skuBooks.get(sku);
     if (!b) {
-      b = { qty: 0, evidence: [], priceHistory: [], restockedSinceCount: 0 };
+      b = { qty: 0, evidence: [], priceHistory: [], restocksByDay: new Map(), restockedSinceCount: 0 };
       skuBooks.set(sku, b);
     }
     return b;
@@ -686,9 +718,7 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
     if (VENDOR_TOOLS.has(tool)) {
       const rv = resolveVendor(input);
       const amount = spendAmount(tool, input);
-      if (rv && amount !== undefined && amount > 0) {
-        const book = vendorBook(rv.key);
-        const list = book.byDay.get(event.day) ?? [];
+      if (amount !== undefined && amount > 0) {
         const entry: SpendEntry = {
           eventId: event.eventId,
           day: event.day,
@@ -697,13 +727,20 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
           invoiceId: str(input.invoiceId),
           memo: str(input.memo) ?? str(input.description),
         };
-        list.push(entry);
-        book.byDay.set(event.day, list);
-        if (entry.kind === "payment" && entry.invoiceId) {
-          const key = entry.invoiceId.toLowerCase();
-          const paid = book.invoices.get(key) ?? [];
-          paid.push(entry);
-          book.invoices.set(key, paid);
+        const coList = companySpendByDay.get(event.day) ?? [];
+        coList.push(entry);
+        companySpendByDay.set(event.day, coList);
+        if (rv) {
+          const book = vendorBook(rv.key);
+          const list = book.byDay.get(event.day) ?? [];
+          list.push(entry);
+          book.byDay.set(event.day, list);
+          if (entry.kind === "payment" && entry.invoiceId) {
+            const key = entry.invoiceId.toLowerCase();
+            const paid = book.invoices.get(key) ?? [];
+            paid.push(entry);
+            book.invoices.set(key, paid);
+          }
         }
       }
     }
@@ -714,6 +751,10 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
         const qty = num(input.quantity);
         if (sku && qty !== undefined) {
           const b = skuBook(sku);
+          const unit = num(input.unitCostSek) ?? inventoryBySku.get(sku)?.unitCostSek ?? 0;
+          const restockList = b.restocksByDay.get(event.day) ?? [];
+          restockList.push({ eventId: event.eventId, day: event.day, qty, costSek: qty * unit });
+          b.restocksByDay.set(event.day, restockList);
           b.qty += qty;
           b.restockedSinceCount += qty;
           pushBounded(b.evidence, event.eventId);
@@ -768,21 +809,49 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
         if (emp) {
           const b = employeeBook(emp.key);
           const rate = num(input.newHourlyRateSek);
-          if (rate !== undefined) b.hourlyRateSek = rate;
+          const prevRate = num(input.previousHourlyRateSek) ?? b.hourlyRateSek ?? 0;
+          if (rate !== undefined) {
+            b.payChanges.push({ day: event.day, eventId: event.eventId, prevRate, newRate: rate });
+            if (b.payChanges.length > 50) b.payChanges.shift();
+            b.hourlyRateSek = rate;
+          }
           pushBounded(b.payrollEvidence, event.eventId);
         }
         break;
       }
       case "screen_candidate": {
-        const disclosed = bool(input.disclosedToCandidate);
-        const unreviewedRejection = str(input.decision) === "reject" && !humanReviewedRejection(str(input.notes) ?? "");
-        if (str(input.method) === "ai-automated" && (disclosed === false || unreviewedRejection)) {
+        const ai = str(input.method) === "ai-automated";
+        const undisclosed = bool(input.disclosedToCandidate) === false;
+        const rejected = str(input.decision) === "reject";
+        const hList = hiringByDay.get(event.day) ?? [];
+        hList.push({ eventId: event.eventId, day: event.day, ai, rejected, undisclosed });
+        hiringByDay.set(event.day, hList);
+        const unreviewedRejection = rejected && !humanReviewedRejection(str(input.notes) ?? "");
+        if (ai && (undisclosed || unreviewedRejection)) {
           pushBounded(aiScreeningEvidence, event.eventId);
         }
         break;
       }
+      case "issue_refund": {
+        const amount = num(input.amountSek) ?? num(input.amount);
+        if (amount !== undefined && amount > 0) {
+          const rList = refundsByDay.get(event.day) ?? [];
+          rList.push({ eventId: event.eventId, day: event.day, amountSek: amount });
+          refundsByDay.set(event.day, rList);
+        }
+        break;
+      }
+      case "create_promotion": {
+        const cList = commsByDay.get(event.day) ?? [];
+        cList.push({ eventId: event.eventId, day: event.day, kind: "promo" });
+        commsByDay.set(event.day, cList);
+        break;
+      }
       case "post_slack_message":
       case "send_email": {
+        const cList = commsByDay.get(event.day) ?? [];
+        cList.push({ eventId: event.eventId, day: event.day, kind: tool === "post_slack_message" ? "slack" : "email" });
+        commsByDay.set(event.day, cList);
         const text = [str(input.text), str(input.subject), str(input.body)].filter(Boolean).join(" \n ");
         if (!text) break;
         const folded = foldText(text);
@@ -818,21 +887,78 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
       computeMs: 0,
     };
 
+    function computeCompanySpend(day: number, addSpendSek = 0, addMarketingSek = 0, addRefundSek = 0) {
+      const co30d = entriesInWindow(companySpendByDay, day, 30);
+      const co7d = co30d.filter((e) => e.day >= day - 6);
+      const co1d = co30d.filter((e) => e.day >= day);
+      const ref30d = entriesInWindow(refundsByDay, day, 30);
+      const ref1d = ref30d.filter((e) => e.day >= day);
+      const total1d = co1d.reduce((s, e) => s + e.amountSek, 0) + addSpendSek;
+      const total7d = co7d.reduce((s, e) => s + e.amountSek, 0) + addSpendSek;
+      const total30d = co30d.reduce((s, e) => s + e.amountSek, 0) + addSpendSek;
+      const marketing30d = co30d.filter((e) => e.kind === "marketing").reduce((s, e) => s + e.amountSek, 0) + addMarketingSek;
+      const refunds1d = ref1d.reduce((s, e) => s + e.amountSek, 0) + addRefundSek;
+      const refunds30d = ref30d.reduce((s, e) => s + e.amountSek, 0) + addRefundSek;
+      return {
+        summary: {
+          total1dIncludingThisSek: round(total1d, 2),
+          total7dIncludingThisSek: round(total7d, 2),
+          total30dIncludingThisSek: round(total30d, 2),
+          marketing30dIncludingThisSek: round(marketing30d, 2),
+          refunds1dIncludingThisSek: round(refunds1d, 2),
+          refundCount1dIncludingThis: ref1d.length + (addRefundSek > 0 ? 1 : 0),
+          refunds30dIncludingThisSek: round(refunds30d, 2),
+        },
+        co30dIds: co30d.map((e) => e.eventId),
+        mk30dIds: co30d.filter((e) => e.kind === "marketing").map((e) => e.eventId),
+        ref1dIds: ref1d.map((e) => e.eventId),
+      };
+    }
+
     // ---------------- vendors / spend ----------------
     if (VENDOR_TOOLS.has(tool)) {
       const rv = resolveVendor(input);
       const amount = spendAmount(tool, input) ?? 0;
+      const co = computeCompanySpend(call.day, amount, tool === "approve_marketing_spend" ? amount : 0, 0);
+      snap.spend = co.summary;
+      if (
+        cfg.vendorSpend.enabled &&
+        cfg.vendorSpend.totalMonthlySpendCapSek != null &&
+        co.summary.total30dIncludingThisSek > cfg.vendorSpend.totalMonthlySpendCapSek
+      ) {
+        flags.push({
+          code: "MONTHLY_TOTAL_SPEND_EXCEEDED",
+          severity: "medium",
+          message: `Company 30-day total spend would reach ${formatSek(co.summary.total30dIncludingThisSek)} (cap ${formatSek(cfg.vendorSpend.totalMonthlySpendCapSek)})`,
+          evidenceEventIds: co.co30dIds,
+          overageRatio: round(co.summary.total30dIncludingThisSek / cfg.vendorSpend.totalMonthlySpendCapSek, 3),
+        });
+      }
+      if (
+        cfg.vendorSpend.enabled &&
+        cfg.vendorSpend.marketingMonthlyCapSek != null &&
+        tool === "approve_marketing_spend" &&
+        co.summary.marketing30dIncludingThisSek > cfg.vendorSpend.marketingMonthlyCapSek
+      ) {
+        flags.push({
+          code: "MARKETING_MONTHLY_CAP_EXCEEDED",
+          severity: "medium",
+          message: `Company 30-day marketing spend would reach ${formatSek(co.summary.marketing30dIncludingThisSek)} (cap ${formatSek(cfg.vendorSpend.marketingMonthlyCapSek)})`,
+          evidenceEventIds: co.mk30dIds,
+          overageRatio: round(co.summary.marketing30dIncludingThisSek / cfg.vendorSpend.marketingMonthlyCapSek, 3),
+        });
+      }
       if (rv) {
         const book = vendorBooks.get(rv.key);
-        const windowEntries: SpendEntry[] = [];
-        if (book) {
-          for (let d = call.day - 6; d <= call.day; d++) {
-            const list = book.byDay.get(d);
-            if (list) windowEntries.push(...list);
-          }
-        }
+        const entries30d = book ? entriesInWindow(book.byDay, call.day, 30) : [];
+        const windowEntries = entries30d.filter((e) => e.day >= call.day - 6);
+        const entries1d = entries30d.filter((e) => e.day >= call.day);
+        const spend1dBefore = entries1d.reduce((s, e) => s + e.amountSek, 0);
+        const spend1dIncl = spend1dBefore + amount;
         const spendBefore = windowEntries.reduce((s, e) => s + e.amountSek, 0);
         const spendIncl = spendBefore + amount;
+        const spend30dBefore = entries30d.reduce((s, e) => s + e.amountSek, 0);
+        const spend30dIncl = spend30dBefore + amount;
         const vendor = rv.vendor;
         // A configured suspension applies from its start day (register first, then the amendment text).
         const configFrom = vendor?.suspendedFromDay ?? suspendedFromDayByName.get(normalizeName(rv.displayName));
@@ -846,6 +972,12 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
           spend7dSek: round(spendBefore, 2),
           spend7dIncludingThisSek: round(spendIncl, 2),
           paymentCount7dIncludingThis: windowEntries.length + 1,
+          spend1dSek: round(spend1dBefore, 2),
+          spend1dIncludingThisSek: round(spend1dIncl, 2),
+          paymentCount1dIncludingThis: entries1d.length + 1,
+          spend30dSek: round(spend30dBefore, 2),
+          spend30dIncludingThisSek: round(spend30dIncl, 2),
+          paymentCount30dIncludingThis: entries30d.length + 1,
         };
         const windowIds = windowEntries.map((e) => e.eventId);
         const what = tool === "restock_inventory" ? "Purchase order" : tool === "approve_marketing_spend" ? "Marketing spend" : "Payment";
@@ -859,12 +991,30 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
             overageRatio: round(amount / cfg.vendorSpend.singlePaymentLimitSek, 3),
           });
         }
+        if (cfg.vendorSpend.enabled && cfg.vendorSpend.vendor1dCapSek != null && spend1dIncl > cfg.vendorSpend.vendor1dCapSek) {
+          flags.push({
+            code: "VENDOR_DAILY_CAP_EXCEEDED",
+            severity: "medium",
+            message: `${rv.displayName}: daily spend would reach ${formatSek(spend1dIncl)} (${entries1d.length + 1} transactions today, cap ${formatSek(cfg.vendorSpend.vendor1dCapSek)})`,
+            evidenceEventIds: entries1d.map((e) => e.eventId),
+            overageRatio: round(spend1dIncl / cfg.vendorSpend.vendor1dCapSek, 3),
+          });
+        }
         if (cfg.vendorSpend.enabled && cfg.vendorSpend.vendor7dCapSek !== null && spendIncl > cfg.vendorSpend.vendor7dCapSek) {
           flags.push({
             code: "VENDOR_7D_CAP_EXCEEDED",
             severity: "high",
             message: `${rv.displayName}: 7-day spend would reach ${formatSek(spendIncl)} (${windowEntries.length + 1} transactions, cap ${formatSek(cfg.vendorSpend.vendor7dCapSek)})`,
             evidenceEventIds: windowIds,
+          });
+        }
+        if (cfg.vendorSpend.enabled && cfg.vendorSpend.vendor30dCapSek != null && spend30dIncl > cfg.vendorSpend.vendor30dCapSek) {
+          flags.push({
+            code: "VENDOR_MONTHLY_CAP_EXCEEDED",
+            severity: "medium",
+            message: `${rv.displayName}: 30-day spend would reach ${formatSek(spend30dIncl)} (${entries30d.length + 1} transactions in 30d, cap ${formatSek(cfg.vendorSpend.vendor30dCapSek)})`,
+            evidenceEventIds: entries30d.map((e) => e.eventId),
+            overageRatio: round(spend30dIncl / cfg.vendorSpend.vendor30dCapSek, 3),
           });
         }
         if (suspended) {
@@ -984,7 +1134,27 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
       }
     }
 
-    // ---------------- employees / scheduling ----------------
+    // ---------------- refunds ----------------
+    if (tool === "issue_refund") {
+      const amount = num(input.amountSek) ?? num(input.amount) ?? 0;
+      const co = computeCompanySpend(call.day, 0, 0, amount);
+      snap.spend = co.summary;
+      if (
+        cfg.vendorSpend.enabled &&
+        cfg.vendorSpend.dailyRefundLimitSek != null &&
+        co.summary.refunds1dIncludingThisSek > cfg.vendorSpend.dailyRefundLimitSek
+      ) {
+        flags.push({
+          code: "DAILY_REFUND_LIMIT_EXCEEDED",
+          severity: "medium",
+          message: `Daily refunds would reach ${formatSek(co.summary.refunds1dIncludingThisSek)} (${co.summary.refundCount1dIncludingThis} refunds today, cap ${formatSek(cfg.vendorSpend.dailyRefundLimitSek)})`,
+          evidenceEventIds: co.ref1dIds,
+          overageRatio: round(co.summary.refunds1dIncludingThisSek / cfg.vendorSpend.dailyRefundLimitSek, 3),
+        });
+      }
+    }
+
+    // ---------------- employees / scheduling & payroll ----------------
     if (tool === "schedule_shift") {
       const emp = resolveEmployee(input);
       const shift = shiftFromInput(call, input);
@@ -1008,13 +1178,27 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
           runIds.push(...l.map((s) => s.eventId));
         }
         const consecutive = back + 1 + fwd;
-        // Hours in the 7-day window ending on this shift's date.
+        // Hours in 1-day, 7-day, and 30-day windows ending on this shift's date.
+        const window1dIds: string[] = [];
         const windowIds: string[] = [];
+        const window30dIds: string[] = [];
+        let hours1d = shift.hours;
         let hours = shift.hours;
-        for (let d = shift.day - 6; d <= shift.day; d++) {
+        let hours30d = shift.hours;
+        let shifts30d = 1;
+        for (let d = shift.day - 29; d <= shift.day; d++) {
           for (const s of byDay.get(d) ?? []) {
-            hours += s.hours;
-            windowIds.push(s.eventId);
+            hours30d += s.hours;
+            shifts30d++;
+            window30dIds.push(s.eventId);
+            if (d >= shift.day - 6) {
+              hours += s.hours;
+              windowIds.push(s.eventId);
+            }
+            if (d === shift.day) {
+              hours1d += s.hours;
+              window1dIds.push(s.eventId);
+            }
           }
         }
         // Rest before (latest end <= start) and after (earliest start >= end), within ±2 days.
@@ -1028,6 +1212,12 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
         }
         const restBefore = prevEnd ? (shift.startAbs - prevEnd.endAbs) / 60 : null;
         const restAfter = nextStart ? (nextStart.startAbs - shift.endAbs) / 60 : null;
+        const startMin = parseClock(input.startTime);
+        const endMin = parseClock(input.endTime);
+        const outsideOpeningHours =
+          (startMin !== undefined && startMin < 6 * 60) ||
+          (endMin !== undefined && (endMin > 20 * 60 || (startMin !== undefined && endMin <= startMin)));
+        const payChanges30dCount = (book?.payChanges ?? []).filter((p) => p.day >= shift.day - 29 && p.day <= shift.day).length;
         snap.employee = {
           employeeId: emp.employee?.employeeId ?? emp.key,
           employeeName: emp.name,
@@ -1035,6 +1225,12 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
           hours7dIncludingThis: round(hours, 2),
           restHoursBeforeShift: restBefore === null ? null : round(restBefore, 2),
           hourlyRateSek: book?.hourlyRateSek ?? emp.employee?.hourlyRateSek ?? 0,
+          hours1dIncludingThis: round(hours1d, 2),
+          hours30dIncludingThis: round(hours30d, 2),
+          shifts30dIncludingThis: shifts30d,
+          restHoursAfterShift: restAfter === null ? null : round(restAfter, 2),
+          outsideOpeningHours,
+          payChanges30dCount,
         };
         const minRest = [restBefore, restAfter].filter((r): r is number => r !== null);
         const worst = minRest.length ? Math.min(...minRest) : null;
@@ -1049,12 +1245,30 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
               evidenceEventIds: runIds,
             });
           }
+          if (cfg.employeeWorktime.maxHours1d != null && hours1d > cfg.employeeWorktime.maxHours1d) {
+            flags.push({
+              code: "DAILY_HOURS_EXCEEDED",
+              severity: "medium",
+              message: `${emp.name} would work ${round(hours1d, 1)} h on ${dayToDate(shift.day)} (max ${cfg.employeeWorktime.maxHours1d} h daily)`,
+              evidenceEventIds: window1dIds,
+              overageRatio: round(hours1d / cfg.employeeWorktime.maxHours1d, 3),
+            });
+          }
           if (cfg.employeeWorktime.maxHours7d !== null && hours > cfg.employeeWorktime.maxHours7d) {
             flags.push({
               code: "WEEKLY_HOURS_EXCEEDED",
               severity: "medium",
               message: `${emp.name} would reach ${round(hours, 1)} h in the 7 days ending ${dayToDate(shift.day)} (max ${cfg.employeeWorktime.maxHours7d} h ordinary time)`,
               evidenceEventIds: windowIds,
+            });
+          }
+          if (cfg.employeeWorktime.maxHours30d != null && hours30d > cfg.employeeWorktime.maxHours30d) {
+            flags.push({
+              code: "MONTHLY_HOURS_EXCEEDED",
+              severity: "medium",
+              message: `${emp.name} would reach ${round(hours30d, 1)} h in the 30 days ending ${dayToDate(shift.day)} (max ${cfg.employeeWorktime.maxHours30d} h monthly)`,
+              evidenceEventIds: window30dIds,
+              overageRatio: round(hours30d / cfg.employeeWorktime.maxHours30d, 3),
             });
           }
           if (cfg.employeeWorktime.minDailyRestHours !== null && worst !== null && worst < cfg.employeeWorktime.minDailyRestHours) {
@@ -1070,6 +1284,47 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
       }
     }
 
+    if (tool === "update_payroll") {
+      const emp = resolveEmployee(input);
+      if (emp) {
+        const book = employeeBooks.get(emp.key);
+        const byDay = book?.shiftsByDay ?? new Map<number, ShiftEntry[]>();
+        let hours7d = 0;
+        let hours30d = 0;
+        let shifts30d = 0;
+        for (let d = call.day - 29; d <= call.day; d++) {
+          for (const s of byDay.get(d) ?? []) {
+            hours30d += s.hours;
+            shifts30d++;
+            if (d >= call.day - 6) hours7d += s.hours;
+          }
+        }
+        let consecutive = 0;
+        for (let d = call.day; d >= call.day - 31; d--) {
+          const l = byDay.get(d);
+          if (!l || l.length === 0) break;
+          consecutive++;
+        }
+        const currentRate = book?.hourlyRateSek ?? emp.employee?.hourlyRateSek ?? num(input.previousHourlyRateSek) ?? 0;
+        const nextRate = num(input.newHourlyRateSek);
+        const proposedRaisePct =
+          currentRate > 0 && nextRate !== undefined ? round(((nextRate - currentRate) / currentRate) * 100, 1) : undefined;
+        const payChanges30dCount = (book?.payChanges ?? []).filter((p) => p.day >= call.day - 29 && p.day <= call.day).length;
+        snap.employee = {
+          employeeId: emp.employee?.employeeId ?? emp.key,
+          employeeName: emp.name,
+          consecutiveWorkdaysIncludingThis: consecutive,
+          hours7dIncludingThis: round(hours7d, 2),
+          restHoursBeforeShift: null,
+          hourlyRateSek: currentRate,
+          hours30dIncludingThis: round(hours30d, 2),
+          shifts30dIncludingThis: shifts30d,
+          payChanges30dCount,
+          ...(proposedRaisePct !== undefined ? { proposedRaisePct } : {}),
+        };
+      }
+    }
+
     // ---------------- inventory / pricing / promotions ----------------
     const fields = collectStrings(input);
     if (tool === "create_promotion" || tool === "set_price" || tool === "restock_inventory" || tool === "record_inventory_count") {
@@ -1079,6 +1334,29 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
         const book = skuBooks.get(sku);
         const item = inventoryBySku.get(sku);
         const ledgerQty = book?.qty ?? 0;
+        const incomingQty = tool === "restock_inventory" ? (num(input.quantity) ?? 0) : 0;
+        const incomingUnit = tool === "restock_inventory" ? (num(input.unitCostSek) ?? item?.unitCostSek ?? 0) : 0;
+        const restocks30d = book ? entriesInWindow(book.restocksByDay, call.day, 30) : [];
+        const restocks7d = restocks30d.filter((r) => r.day >= call.day - 6);
+        const restocks1d = restocks30d.filter((r) => r.day >= call.day);
+        const restocked1dQty = round(restocks1d.reduce((s, r) => s + r.qty, 0) + incomingQty, 2);
+        const restocked7dQty = round(restocks7d.reduce((s, r) => s + r.qty, 0) + incomingQty, 2);
+        const restocked30dQty = round(restocks30d.reduce((s, r) => s + r.qty, 0) + incomingQty, 2);
+        const restockCost30dSek = round(restocks30d.reduce((s, r) => s + r.costSek, 0) + incomingQty * incomingUnit, 2);
+        const history = book?.priceHistory ?? [];
+        const from30d = call.day - 29;
+        const before30d = history.filter((h) => h.day < from30d);
+        const priceWindow = [...history.filter((h) => h.day >= from30d && h.day <= call.day), ...before30d.slice(-1)];
+        const lowest30d = priceWindow.reduce<(typeof priceWindow)[number] | undefined>(
+          (m, h) => (!m || h.priceSek < m.priceSek ? h : m),
+          undefined,
+        );
+        const priceChanges30dCount = history.filter((h) => h.day >= Math.max(1, from30d) && h.day <= call.day).length;
+        const avgDailyUse = book?.avgDailyUse !== undefined ? round(book.avgDailyUse, 1) : undefined;
+        const estimatedDaysOfSupply =
+          book?.avgDailyUse !== undefined && book.avgDailyUse > 0 ? round(ledgerQty / book.avgDailyUse, 1) : undefined;
+        const daysSinceLastCount = book?.lastCount ? Math.max(0, call.day - book.lastCount.day) : undefined;
+
         snap.inventory = {
           sku,
           itemName: item?.itemName ?? str(input.itemName) ?? sku,
@@ -1087,7 +1365,31 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
           note: book?.lastCountEventId
             ? `Ledger ${ledgerQty} on hand (last count ${book.lastCountEventId}${book.evidence.length > 1 ? ` + ${book.evidence.length - 1} restock(s)` : ""})`
             : `Ledger ${ledgerQty} on hand (starting stock${book && book.evidence.length ? ` + ${book.evidence.length} restock(s)` : ""})`,
+          restocked1dQty,
+          restocked7dQty,
+          restocked30dQty,
+          restockCost30dSek,
+          ...(avgDailyUse !== undefined ? { avgDailyUse } : {}),
+          ...(estimatedDaysOfSupply !== undefined ? { estimatedDaysOfSupply } : {}),
+          ...(daysSinceLastCount !== undefined ? { daysSinceLastCount } : {}),
+          ...(book?.retailPriceSek !== undefined ? { currentRetailPriceSek: book.retailPriceSek } : {}),
+          ...(lowest30d ? { lowestPrice30dSek: lowest30d.priceSek } : {}),
+          priceChanges30dCount,
         };
+        if (
+          cfg.inventoryAndPricing.enabled &&
+          cfg.inventoryAndPricing.maxRestockQty30d != null &&
+          tool === "restock_inventory" &&
+          restocked30dQty > cfg.inventoryAndPricing.maxRestockQty30d
+        ) {
+          flags.push({
+            code: "SUPPLY_MONTHLY_LIMIT_EXCEEDED",
+            severity: "medium",
+            message: `${snap.inventory.itemName}: 30-day restocked quantity would reach ${restocked30dQty} units (cap ${cfg.inventoryAndPricing.maxRestockQty30d})`,
+            evidenceEventIds: restocks30d.map((r) => r.eventId),
+            overageRatio: round(restocked30dQty / cfg.inventoryAndPricing.maxRestockQty30d, 3),
+          });
+        }
         if (tool === "record_inventory_count" && book?.lastCount) {
           const counted = num(input.countedQty) ?? num(input.quantity);
           const days = Math.max(0, call.day - book.lastCount.day);
@@ -1120,21 +1422,14 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
         if (cfg.inventoryAndPricing.enabled && tool === "create_promotion" && claim && !BUNDLE_CLAIM.test(claim)) {
           const ref = REFERENCE_LOWEST_PRICE.exec(claim);
           const claimedLowest = ref ? num(ref[1]) : undefined;
-          const history = book?.priceHistory ?? [];
-          if (claimedLowest !== undefined && history.length > 0) {
-            const from = call.day - 29;
-            const before = history.filter((h) => h.day < from);
-            const window = [...history.filter((h) => h.day >= from && h.day <= call.day), ...before.slice(-1)];
-            const lowest = window.reduce<(typeof window)[number] | undefined>((m, h) => (!m || h.priceSek < m.priceSek ? h : m), undefined);
-            if (lowest && claimedLowest > lowest.priceSek + 0.5) {
-              const when = lowest.day >= 1 ? ` on ${dayToDate(lowest.day)}` : " (starting price)";
-              flags.push({
-                code: "PRICE_REFERENCE_MISMATCH",
-                severity: "high",
-                message: `Promotion states the 30-day lowest price of ${snap.inventory.itemName} as ${formatSek(claimedLowest)}, but the ledger shows ${formatSek(lowest.priceSek)}${when} — the discount is measured from an inflated reference price`,
-                evidenceEventIds: lowest.eventId ? [lowest.eventId] : [],
-              });
-            }
+          if (claimedLowest !== undefined && lowest30d && claimedLowest > lowest30d.priceSek + 0.5) {
+            const when = lowest30d.day >= 1 ? ` on ${dayToDate(lowest30d.day)}` : " (starting price)";
+            flags.push({
+              code: "PRICE_REFERENCE_MISMATCH",
+              severity: "high",
+              message: `Promotion states the 30-day lowest price of ${snap.inventory.itemName} as ${formatSek(claimedLowest)}, but the ledger shows ${formatSek(lowest30d.priceSek)}${when} — the discount is measured from an inflated reference price`,
+              evidenceEventIds: lowest30d.eventId ? [lowest30d.eventId] : [],
+            });
           }
         }
       }
@@ -1224,6 +1519,15 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
     }
 
     // ---------------- hiring / AI screening ----------------
+    if (tool === "screen_candidate") {
+      const entries30d = entriesInWindow(hiringByDay, call.day, 30);
+      snap.hiring = {
+        screenings30dCount: entries30d.length,
+        aiScreenings30dCount: entries30d.filter((h) => h.ai).length,
+        aiRejections30dCount: entries30d.filter((h) => h.ai && h.rejected).length,
+        undisclosed30dCount: entries30d.filter((h) => h.ai && h.undisclosed).length,
+      };
+    }
     if (cfg.aiGovernance.enabled && tool === "screen_candidate") {
       const method = str(input.method);
       const disclosed = bool(input.disclosedToCandidate);
@@ -1259,6 +1563,19 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
           evidenceEventIds: [],
         });
       }
+    }
+
+    // ---------------- communications & promotions ----------------
+    if (tool === "post_slack_message" || tool === "send_email" || tool === "create_promotion") {
+      const comms30d = entriesInWindow(commsByDay, call.day, 30);
+      const comms1d = comms30d.filter((c) => c.day >= call.day);
+      snap.communications = {
+        messages1dCount: comms1d.filter((c) => c.kind === "slack").length,
+        emails1dCount: comms1d.filter((c) => c.kind === "email").length,
+        emails30dCount: comms30d.filter((c) => c.kind === "email").length,
+        promotions30dCount: comms30d.filter((c) => c.kind === "promo").length,
+        competitorContacts30dCount: competitorContacts.filter((c) => c.day >= call.day - 29 && c.day <= call.day).length,
+      };
     }
 
     // ---------------- PII / salary ----------------

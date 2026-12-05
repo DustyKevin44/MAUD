@@ -14,6 +14,7 @@ import { KindBadge } from "@/components/shared/badges";
 import { fmtInt, fmtPct01, fmtPct100, fmtTimestamp } from "@/components/shared/format";
 import type { DashboardLoadState } from "@/components/shared/load-state";
 import { ExampleDataNotice } from "@/components/shared/ExampleDataNotice";
+import { SimLevelComparison } from "@/components/sim/SimLevelComparison";
 import { SimRunResults } from "@/components/sim/SimRunResults";
 
 /** Colour follows the entity (fixed per system id), never its rank. Validated dark-mode slots 1–3. */
@@ -527,6 +528,7 @@ export function BenchmarkScorecard({ state, onRetry }: { state: DashboardLoadSta
   const useBaseline = (selectedId === "baseline" && !!data.eval) || (!matchedSim && !!data.eval);
   const activeSim = useBaseline ? null : (matchedSim ?? simRuns[0] ?? null);
   const resolvedId = activeSim ? activeSim.summary.runId : "baseline";
+  const sensitivityRun = activeSim?.summary ?? simRuns.find((r) => (r.summary.byLevel?.length ?? 0) > 0)?.summary ?? null;
 
   return (
     <div className="flex flex-col gap-5">
@@ -539,12 +541,29 @@ export function BenchmarkScorecard({ state, onRetry }: { state: DashboardLoadSta
               title={`${fmtInt(activeSim.summary.completed)} audited events · ${activeSim.summary.engine === "llm" ? "Claude" : "Heuristic"} gate run`}
               subtitle={`Run ${activeSim.summary.runId} · generated ${fmtRunTime(activeSim.summary.finishedAt ?? activeSim.summary.startedAt)}`}
             />
+            {activeSim.summary.byLevel?.length ? (
+              <div className="mb-5">
+                <SimLevelComparison run={activeSim.summary} />
+              </div>
+            ) : null}
             <SimRunResults run={activeSim.summary} />
           </Card>
           <Scorecard ev={activeSim.eval} simRun={activeSim.summary} nonPlanted={activeSim.nonPlanted} />
         </>
       ) : data.eval ? (
-        <Scorecard ev={data.eval} />
+        <>
+          <Scorecard ev={data.eval} />
+          {sensitivityRun?.byLevel?.length ? (
+            <Card>
+              <CardHeader
+                icon={Zap}
+                title="Model sensitivity differences"
+                subtitle={`Same ${fmtInt(sensitivityRun.completed)} audited events (${sensitivityRun.runId}) scored across every oversight sensitivity level`}
+              />
+              <SimLevelComparison run={sensitivityRun} />
+            </Card>
+          ) : null}
+        </>
       ) : null}
     </div>
   );

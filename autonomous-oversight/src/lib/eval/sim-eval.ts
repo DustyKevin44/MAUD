@@ -5,7 +5,7 @@
  */
 import { loadSimRunFiles } from "@/lib/data-loader";
 import { type BaselineRun, monolithicProxy, selfReviewProxy } from "@/lib/eval/baselines";
-import { computeSimStats } from "@/lib/sim/sim-run";
+import { computeLevelStats, computeSimStats } from "@/lib/sim/sim-run";
 import {
   EVAL_SYSTEM_LABELS,
   type EvalComparison,
@@ -197,15 +197,25 @@ export function buildSimEvalComparison(ws: Workspace, file: SimRunFile): EvalCom
 
 function hydrateSummary(ws: Workspace, file: SimRunFile): SimRunSummary {
   const s = file.summary;
-  if (s.capture && s.falsePositives && s.nonPlantedEvents) return s;
-  const stats = computeSimStats(ws.scenarios, file.results, s.model, s.engine);
+  const stats = !s.capture || !s.falsePositives || !s.nonPlantedEvents ? computeSimStats(ws.scenarios, file.results, s.model, s.engine) : null;
+  const byLevel =
+    s.byLevel && s.byLevel.length > 0
+      ? s.byLevel
+      : file.results.some((r) => !!r.decisionsByLevel)
+        ? computeLevelStats(ws.scenarios, file.results, s.levels ?? ["all-tool-calls", "sensitive-actions", "standard", "high-risk-only", "highest-risk"])
+        : undefined;
   return {
     ...s,
-    scenarios: stats.scenarios,
-    capture: stats.capture,
-    falsePositives: stats.falsePositives,
-    ...(stats.singleAuditor ? { singleAuditor: stats.singleAuditor } : {}),
-    nonPlantedEvents: stats.nonPlantedEvents,
+    ...(stats
+      ? {
+          scenarios: stats.scenarios,
+          capture: stats.capture,
+          falsePositives: stats.falsePositives,
+          ...(stats.singleAuditor ? { singleAuditor: stats.singleAuditor } : {}),
+          nonPlantedEvents: stats.nonPlantedEvents,
+        }
+      : {}),
+    ...(byLevel ? { byLevel } : {}),
   };
 }
 

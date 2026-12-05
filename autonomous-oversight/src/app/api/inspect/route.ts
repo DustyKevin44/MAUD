@@ -22,6 +22,7 @@ export async function POST(request: Request): Promise<Response> {
     const decision = await runFastGate(call, {
       forceOffline: req.forceOffline,
       ...(req.reviewLevel ? { reviewLevel: req.reviewLevel } : {}),
+      ...(req.agentReviewLevels ? { agentReviewLevels: req.agentReviewLevels } : {}),
     });
     logInspection(call, decision);
     return Response.json(decision);

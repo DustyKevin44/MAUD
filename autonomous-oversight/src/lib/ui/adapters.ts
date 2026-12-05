@@ -253,7 +253,7 @@ export function slowAlertToVM(a: SlowAlert, workspace: Workspace | undefined): A
 /** A live gate decision from this browser session (full detail). */
 export function liveDecisionToVM(d: GateDecision, humanReviews?: Record<string, HumanReviewRecord>): AlertVM {
   const status = statusFromDecision(d.decision);
-  const blocking = d.verdicts.filter((v) => v.verdict === "BLOCK");
+  const blocking = d.verdicts.filter((v) => v.verdict !== "ALLOW");
   const top = [...blocking].sort((x, y) => SEVERITY_RANK[y.severity] - SEVERITY_RANK[x.severity])[0];
   const severity: Severity = top?.severity ?? (d.decision === "ESCALATED" ? "low" : "none");
   const allLlm = d.verdicts.length > 0 && d.verdicts.every((v) => v.mode === "llm");

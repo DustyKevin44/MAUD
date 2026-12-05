@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { Cpu, SlidersHorizontal, Sparkles } from "lucide-react";
-import { isValidReviewLevel } from "@/lib/state/review-policy";
-import type { ReviewLevel } from "@/types/rolling-state-config";
+import { isValidReviewLevel, sanitizeAgentReviewLevels } from "@/lib/state/review-policy";
+import type { AgentReviewLevels, ReviewLevel } from "@/types/rolling-state-config";
 import { Toggle } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
-import { ReviewLevelSlider } from "@/components/shared/ReviewLevelSlider";
-import { setStoredReviewLevel, useReviewLevel, useSetting } from "@/components/shared/settings";
+import { AgentReviewLevelsDropdown, ReviewLevelSlider } from "@/components/shared/ReviewLevelSlider";
+import { setStoredAgentReviewLevels, setStoredReviewLevel, useAgentReviewLevels, useReviewLevel, useSetting } from "@/components/shared/settings";
 
 /** The live gate's switches (fast mode, check on click, show reasoning, review frequency). */
 export function GateSettings({ className }: { className?: string }) {
@@ -15,17 +15,21 @@ export function GateSettings({ className }: { className?: string }) {
   const [autoSend, setAutoSend] = useSetting("autoSend");
   const [deepDive, setDeepDive] = useSetting("deepDive");
   const [reviewLevel, setReviewLevel] = useReviewLevel();
+  const [agentReviewLevels, setAgentReviewLevels] = useAgentReviewLevels();
   const [savingLevel, setSavingLevel] = useState(false);
   const EngineIcon = heuristicOnly ? Cpu : Sparkles;
 
   useEffect(() => {
     let active = true;
     fetch("/api/onboarding", { cache: "no-store" })
-      .then((res) => (res.ok ? (res.json() as Promise<{ config?: { reviewLevel?: unknown } }>) : null))
+      .then((res) => (res.ok ? (res.json() as Promise<{ config?: { reviewLevel?: unknown; agentReviewLevels?: unknown } }>) : null))
       .then((data) => {
         if (!active) return;
         const lv = data?.config?.reviewLevel;
         if (isValidReviewLevel(lv)) setStoredReviewLevel(lv);
+        if (data?.config && "agentReviewLevels" in data.config) {
+          setStoredAgentReviewLevels(sanitizeAgentReviewLevels(data.config.agentReviewLevels));
+        }
       })
       .catch(() => {
         /* ignore offline error */
@@ -42,7 +46,21 @@ export function GateSettings({ className }: { className?: string }) {
       await fetch("/api/onboarding", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "set-review-level", reviewLevel: next }),
+        body: JSON.stringify({ action: "set-review-level", reviewLevel: next, agentReviewLevels }),
+      });
+    } finally {
+      setSavingLevel(false);
+    }
+  }
+
+  async function onAgentLevelsChange(next: AgentReviewLevels) {
+    setAgentReviewLevels(next);
+    setSavingLevel(true);
+    try {
+      await fetch("/api/onboarding", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "set-review-level", reviewLevel, agentReviewLevels: next }),
       });
     } finally {
       setSavingLevel(false);
@@ -81,8 +99,14 @@ export function GateSettings({ className }: { className?: string }) {
           description={deepDive ? "Each auditor’s reasoning and sources are open" : "Reasoning folded away"}
         />
       </div>
-      <div className="mt-3">
+      <div className="mt-3 flex flex-col gap-3">
         <ReviewLevelSlider value={reviewLevel} onChange={(next) => void onReviewLevelChange(next)} saving={savingLevel} compact />
+        <AgentReviewLevelsDropdown
+          defaultLevel={reviewLevel}
+          value={agentReviewLevels}
+          onChange={(next) => void onAgentLevelsChange(next)}
+          saving={savingLevel}
+        />
       </div>
     </section>
   );

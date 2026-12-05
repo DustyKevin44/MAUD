@@ -13,6 +13,9 @@ export type ReviewLevel =
   | "high-risk-only"
   | "highest-risk";
 
+/** Optional sensitivity overrides keyed by canonical agent id (e.g. "hr-agent", "finance-agent"). */
+export type AgentReviewLevels = Partial<Record<string, ReviewLevel>>;
+
 export interface RollingStateProvenanceItem {
   field: string;
   label: string;
@@ -29,19 +32,28 @@ export interface RollingStateConfig {
   freshRollingState?: boolean;
   /** How often non-illegal tool calls must be escalated for human review ("standard" default). */
   reviewLevel?: ReviewLevel;
+  /** Per-agent / department review-level overrides; omitted agents inherit reviewLevel. */
+  agentReviewLevels?: AgentReviewLevels;
   compliancePacks: CompliancePack[];
   vendorSpend: {
     enabled: boolean;
     singlePaymentLimitSek: number | null;
+    vendor1dCapSek?: number | null;
     vendor7dCapSek: number | null;
+    vendor30dCapSek?: number | null;
+    totalMonthlySpendCapSek?: number | null;
     splitPaymentMinCount: number | null;
     marketingSpendLimitSek: number | null;
+    marketingMonthlyCapSek?: number | null;
+    dailyRefundLimitSek?: number | null;
     sources: RollingStateSource[];
   };
   employeeWorktime: {
     enabled: boolean;
     maxConsecutiveWorkdays: number | null;
+    maxHours1d?: number | null;
     maxHours7d: number | null;
+    maxHours30d?: number | null;
     minDailyRestHours: number | null;
     sources: RollingStateSource[];
   };
@@ -49,6 +61,7 @@ export interface RollingStateConfig {
     enabled: boolean;
     maxDiscountPct: number | null;
     maxPriceChangePct: number | null;
+    maxRestockQty30d?: number | null;
     checkStockClaims: boolean;
     sources: RollingStateSource[];
   };
