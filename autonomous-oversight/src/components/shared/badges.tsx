@@ -25,7 +25,7 @@ import type { AuditorMode, AuditorVerdict, CitationSource, GateDecisionKind, Slo
 
 export const DECISION_META: Record<GateDecisionKind, { tone: Tone; icon: LucideIcon; label: string; short: string }> = {
   BLOCKED: { tone: "block", icon: OctagonX, label: "Blocked", short: "Blocked" },
-  ESCALATED: { tone: "escalate", icon: Hand, label: "Paused", short: "Paused" },
+  ESCALATED: { tone: "escalate", icon: Hand, label: "Escalated", short: "Escalated" },
   ALLOWED: { tone: "allow", icon: ShieldCheck, label: "Allowed", short: "Allowed" },
 };
 

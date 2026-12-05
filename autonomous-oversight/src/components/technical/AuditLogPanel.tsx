@@ -173,7 +173,7 @@ export function AuditLogPanel({ data }: { data: DashboardData }) {
               <option value="all">Any outcome</option>
               <option value="executed">Ran</option>
               <option value="blocked">Blocked</option>
-              <option value="escalated">Paused</option>
+              <option value="escalated">Escalated</option>
               <option value="none">Not recorded</option>
             </select>
           </label>

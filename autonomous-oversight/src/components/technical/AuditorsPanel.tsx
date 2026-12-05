@@ -98,7 +98,7 @@ export function AuditorsPanel({ data, lastDecision }: { data: DashboardData; las
                 <dl className="grid grid-cols-3 gap-2 text-center">
                   {[
                     ["Blocked", c.blocked],
-                    ["Paused", c.paused],
+                    ["Escalated", c.paused],
                     ["Rules cited", c.distinctRules],
                   ].map(([k, v]) => (
                     <div key={k} className="rounded-[10px] border border-line bg-panel-2 px-2 py-2">

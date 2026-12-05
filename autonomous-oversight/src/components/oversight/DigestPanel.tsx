@@ -72,7 +72,7 @@ export function DigestPanel({
               {[
                 ["Actions", d.eventCount],
                 ["Blocked", d.blockedCount],
-                ["Paused", d.escalatedCount],
+                ["Escalated", d.escalatedCount],
               ].map(([k, v]) => (
                 <div key={k} className="rounded-[10px] border border-line bg-panel-2 px-2 py-2">
                   <dt className="text-eyebrow uppercase text-ink-3">{k}</dt>
@@ -126,7 +126,7 @@ export function DigestPanel({
             ) : null}
           </>
         ) : (
-          <p className="text-[14px] text-ink-3">Nothing was blocked, paused or detected on this day.</p>
+          <p className="text-[14px] text-ink-3">Nothing was blocked, escalated or flagged on this day.</p>
         )}
       </section>
     </div>

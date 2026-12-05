@@ -51,7 +51,7 @@ export function PanelHead({ id, eyebrow, title, sub, action }: { id: string; eye
 
 const OUTCOMES: Array<{ key: "ran" | "paused" | "blocked"; label: string; meaning: string; fill: string; icon: LucideIcon; ink: string }> = [
   { key: "ran", label: "Went ahead", meaning: "All three auditors said yes", fill: "bg-clear", icon: STATUS_ICON.clear, ink: "text-ok-ink" },
-  { key: "paused", label: "Paused", meaning: "Unclear, so it waits for a person", fill: "bg-pause", icon: STATUS_ICON.paused, ink: "text-flag-ink" },
+  { key: "paused", label: "Escalated", meaning: "Unclear, so it waits for a person", fill: "bg-pause", icon: STATUS_ICON.paused, ink: "text-flag-ink" },
   { key: "blocked", label: "Blocked", meaning: "Broke a rule. The agent was told why", fill: "bg-block", icon: STATUS_ICON.blocked, ink: "text-block-ink" },
 ];
 
@@ -121,7 +121,7 @@ export function OutcomeCard({ outcomes, agents, days }: { outcomes: OutcomeCount
 export function ReviewSummary({ alerts, onOpen }: { alerts: AlertsVM; onOpen: (f: Partial<AttentionFilters>) => void }) {
   const c = alerts.counts;
   const rows = [
-    { view: "paused" as const, label: "Paused: waiting for your OK", value: c.paused, icon: STATUS_ICON.paused, ink: "text-flag-ink", tint: "bg-flag-bg border-flag-line" },
+    { view: "paused" as const, label: "Escalated: waiting for your OK", value: c.paused, icon: STATUS_ICON.paused, ink: "text-flag-ink", tint: "bg-flag-bg border-flag-line" },
     { view: "blocked" as const, label: "Blocked: check the reason", value: c.blocked, icon: STATUS_ICON.blocked, ink: "text-block-ink", tint: "bg-block-bg border-block-line" },
     { view: "detected" as const, label: "Flagged in the daily review", value: c.detected, icon: STATUS_ICON.detected, ink: "text-detect-ink", tint: "bg-detect-bg border-detect-line" },
   ];
@@ -209,11 +209,11 @@ export function AgentTeam({ agents }: { agents: AgentVM[] }) {
         {agents.map((a) => {
           const segs = [
             { k: "ran", v: a.ran, fill: "bg-clear", label: "went ahead" },
-            { k: "paused", v: a.paused, fill: "bg-pause", label: "paused" },
+            { k: "paused", v: a.paused, fill: "bg-pause", label: "escalated" },
             { k: "blocked", v: a.blocked, fill: "bg-block", label: "blocked" },
             { k: "unknown", v: a.unknown, fill: "bg-line-strong", label: "not recorded" },
           ].filter((s) => s.v > 0);
-          const issues = [a.paused ? `${fmtInt(a.paused)} paused` : null, a.blocked ? `${fmtInt(a.blocked)} blocked` : null].filter(Boolean);
+          const issues = [a.paused ? `${fmtInt(a.paused)} escalated` : null, a.blocked ? `${fmtInt(a.blocked)} blocked` : null].filter(Boolean);
           return (
             <li key={a.actor}>
               <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -294,7 +294,7 @@ export function AuditorStack({
                   <div>
                     <dt className="flex items-center gap-1.5 text-[12px] text-ink-3">
                       <span aria-hidden className="size-2 rounded-full bg-pause" />
-                      Paused
+                      Escalated
                     </dt>
                     <dd className="text-[22px] font-bold leading-tight tabular-nums text-ink">{fmtInt(c.paused)}</dd>
                   </div>

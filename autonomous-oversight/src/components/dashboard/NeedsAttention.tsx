@@ -74,7 +74,7 @@ export function NeedsAttention({
   const tabs: TabItem<AlertView>[] = [
     { id: "all", label: "All", count: alerts.counts.all },
     { id: "blocked", label: "Blocked", count: alerts.counts.blocked },
-    { id: "paused", label: "Paused", count: alerts.counts.paused },
+    { id: "paused", label: "Escalated", count: alerts.counts.paused },
     { id: "detected", label: "Flagged", count: alerts.counts.detected },
   ];
 

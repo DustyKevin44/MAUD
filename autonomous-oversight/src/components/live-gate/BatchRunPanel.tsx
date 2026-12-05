@@ -70,7 +70,7 @@ export function BatchRunPanel({ batch, onRun, onStop }: { batch: BatchState; onR
         <span className="text-[14px] text-ink-3">
           {batch.status === "idle"
             ? "A mixed set, one after another"
-            : `${batch.results.length} of ${total} checked · ${passed} went ahead · ${denied} blocked · ${escalated} paused${batch.status === "stopped" ? " · stopped" : ""}`}
+            : `${batch.results.length} of ${total} checked · ${passed} went ahead · ${denied} blocked · ${escalated} escalated${batch.status === "stopped" ? " · stopped" : ""}`}
         </span>
       </div>
 

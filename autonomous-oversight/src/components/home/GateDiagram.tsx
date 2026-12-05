@@ -9,7 +9,7 @@ const AUDITORS: Array<{ icon: LucideIcon; name: string; scope: string }> = [
 
 const OUTCOMES: Array<{ icon: LucideIcon; label: string; text: string; cls: string }> = [
   { icon: CircleCheck, label: "All clear", text: "goes ahead", cls: "border-ok-line bg-ok-bg text-ok-ink" },
-  { icon: Hand, label: "Paused", text: "waits for your OK", cls: "border-flag-line bg-flag-bg text-flag-ink" },
+  { icon: Hand, label: "Escalated", text: "waits for your OK", cls: "border-flag-line bg-flag-bg text-flag-ink" },
   { icon: OctagonX, label: "Blocked", text: "agent is told why", cls: "border-block-line bg-block-bg text-block-ink" },
 ];
 

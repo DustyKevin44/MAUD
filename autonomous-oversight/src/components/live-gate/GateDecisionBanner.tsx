@@ -21,7 +21,7 @@ const BANNER = {
   ESCALATED: {
     icon: Hand,
     tone: "escalate" as const,
-    title: "Paused",
+    title: "Escalated",
     sub: "The action is on hold until a person approves or rejects it.",
   },
   ALLOWED: {
@@ -64,7 +64,7 @@ export function GateDecisionBanner({
           <li className="flex items-start gap-2">
             <Hand aria-hidden className="mt-0.5 size-4 shrink-0 text-pause" />
             <span>
-              Only a minor concern: <span className="font-semibold text-ink">paused</span> for a person
+              Only a minor concern: <span className="font-semibold text-ink">escalated</span> to a person
             </span>
           </li>
           <li className="flex items-start gap-2">
