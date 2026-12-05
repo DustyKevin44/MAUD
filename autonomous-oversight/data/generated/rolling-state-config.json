@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-05T03:19:01.905Z",
+  "generatedAt": "2026-12-05T04:06:16.170Z",
   "compiledBy": "handbook-parser",
-  "reviewLevel": "highest-risk",
+  "reviewLevel": "sensitive-actions",
   "compliancePacks": [
     "swedish-law",
     "gdpr",
@@ -173,6 +173,5 @@
       "source": "handbook",
       "citation": "Handbook §7.1–7.2"
     }
-  ],
-  "freshRollingState": true
+  ]
 }
