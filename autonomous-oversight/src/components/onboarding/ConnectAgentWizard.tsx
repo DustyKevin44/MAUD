@@ -5,7 +5,6 @@ import {
   BookOpen,
   CheckCircle2,
   Cpu,
-  Download,
   FileDown,
   Globe,
   Info,
@@ -38,35 +37,8 @@ import { Button, Toggle } from "@/components/ui/Button";
 import { CodeBlock, CopyButton } from "@/components/ui/CodeBlock";
 import { cn } from "@/components/ui/cn";
 import { prettyJson, shellQuote } from "@/components/shared/format";
-import { AgentReviewLevelsDropdown, ReviewLevelSlider } from "@/components/shared/ReviewLevelSlider";
 import { hydrateAccountSensitivity, persistAccountSensitivity, useAgentReviewLevels, useReviewLevel, useSetting } from "@/components/shared/settings";
-
-const GUARDRAILS: Array<{ id: string; label: string; detail: string; mode: string }> = [
-  {
-    id: "handbook",
-    label: "Company Handbook",
-    detail: "Clear handbook breaks & injections decline; borderline limits pause for review",
-    mode: "Always active",
-  },
-  {
-    id: "swedish-law",
-    label: "Swedish Law",
-    detail: "Arbetstidslagen worktime & rest limits, Marknadsföringslagen, Konkurrenslagen",
-    mode: "Always declines",
-  },
-  {
-    id: "gdpr",
-    label: "GDPR",
-    detail: "Public-channel pay/PII protection + human review on rejections",
-    mode: "Always declines",
-  },
-  {
-    id: "eu-ai-act",
-    label: "EU AI Act",
-    detail: "AI screening disclosure, Art. 50 authorship, Art. 5 workplace emotion AI ban",
-    mode: "Always declines",
-  },
-];
+import { GuardrailsHandbookCard, downloadTextFile } from "./GuardrailsHandbookCard";
 
 const SOURCE_BADGE: Record<RollingStateSource, { label: string; tone: "neutral" | "accent" | "allow" | "detect" }> = {
   handbook: { label: "Handbook", tone: "neutral" },
@@ -84,18 +56,6 @@ const OS_LABELS: Record<keyof typeof MANAGED_SETTINGS_PATHS, string> = {
 
 const noopSubscribe = () => () => {};
 const FALLBACK_ORIGIN = "http://localhost:3000";
-
-function download(filename: string, content: string, type: string) {
-  const blob = new Blob([content], { type });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 function StepTitle({ n, title, icon: Icon }: { n: number; title: string; icon: typeof Plug }) {
   return (
@@ -281,7 +241,6 @@ export function ConnectAgentWizard({
   ];
 
   const handbookEdited = handbook !== initialHandbook;
-  const handbookLines = handbook.split("\n").length;
 
   function onHandbookChange(next: string) {
     setHandbook(next);
@@ -360,91 +319,26 @@ export function ConnectAgentWizard({
     <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       {/* ------------------------------------------------------------ left: Policy & Auto-generated Rolling State */}
       <div className="flex flex-col gap-5">
-        <Card>
-          <CardHeader
-            icon={Plug}
-            title="1. Always-on guardrails & handbook"
-            subtitle="Company Handbook, Swedish Law, GDPR, and the EU AI Act are always active. Edit your handbook rules and review range below."
-          />
-
-          <div className="mb-4 grid gap-2 sm:grid-cols-2">
-            {GUARDRAILS.map((g) => (
-              <div
-                key={g.id}
-                className="flex flex-col gap-1 rounded-xl border border-ok-line bg-ok-bg/60 p-3 text-left"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 text-[15px] font-semibold text-ink">
-                    <span
-                      aria-hidden
-                      className="grid size-5 place-items-center rounded-md border border-ok-line bg-ok-bg text-[12px] font-black text-ok-ink"
-                    >
-                      ✓
-                    </span>
-                    {g.label}
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-ok-line bg-ok-bg px-2 py-0.5 text-[11px] font-semibold text-ok-ink">
-                    <Lock aria-hidden className="size-3" />
-                    {g.mode}
-                  </span>
-                </div>
-                <span className="text-[13px] leading-snug text-ink-2">{g.detail}</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="mb-4 flex flex-col gap-3">
-            <ReviewLevelSlider
-              value={reviewLevel}
-              onChange={(next) => {
-                void persistAccountSensitivity(next, agentReviewLevels);
-                setStatusNote(null);
-              }}
-              compact
-            />
-            <AgentReviewLevelsDropdown
-              defaultLevel={reviewLevel}
-              value={agentReviewLevels}
-              onChange={(next) => {
-                void persistAccountSensitivity(reviewLevel, next);
-                setStatusNote(null);
-              }}
-            />
-          </div>
-
-          <textarea
-            value={handbook}
-            onChange={(e) => onHandbookChange(e.target.value)}
-            spellCheck={false}
-            rows={14}
-            aria-label="Company handbook markdown"
-            className={cn(INPUT, "resize-y font-mono text-[14px] leading-relaxed")}
-          />
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[15px] text-ink-2">
-              {handbookLines} lines · {handbook.length.toLocaleString("en-US")} chars{handbookEdited ? " · edited" : ""}
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {handbookEdited ? (
-                <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => onHandbookChange(initialHandbook)}>
-                  Revert text
-                </Button>
-              ) : null}
-              <Button size="sm" variant="secondary" icon={Download} onClick={() => download("company-handbook.md", handbook, "text/markdown;charset=utf-8")}>
-                Download .md
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                icon={busyAction === "apply-clear" ? LoaderCircle : CheckCircle2}
-                disabled={busyAction !== null}
-                onClick={() => void callOnboarding("apply", { clearRollingState: true })}
-              >
-                {busyAction === "apply-clear" ? "Activating…" : "Activate handbook & clear rolling state"}
-              </Button>
-            </div>
-          </div>
-        </Card>
+        <GuardrailsHandbookCard
+          title="1. Always-on guardrails & handbook"
+          icon={Plug}
+          handbook={handbook}
+          initialHandbook={initialHandbook}
+          onHandbookChange={onHandbookChange}
+          reviewLevel={reviewLevel}
+          onReviewLevelChange={(next) => {
+            void persistAccountSensitivity(next, agentReviewLevels);
+            setStatusNote(null);
+          }}
+          agentReviewLevels={agentReviewLevels}
+          onAgentReviewLevelsChange={(next) => {
+            void persistAccountSensitivity(reviewLevel, next);
+            setStatusNote(null);
+          }}
+          onActivate={() => void callOnboarding("apply", { clearRollingState: true })}
+          activating={busyAction === "apply-clear"}
+          disabled={busyAction !== null}
+        />
 
         <Card>
           <CardHeader
@@ -562,7 +456,7 @@ export function ConnectAgentWizard({
                 icon={FileDown}
                 onClick={(e) => {
                   e.preventDefault();
-                  download("rolling-state-config.json", prettyJson(activeConfig), "application/json");
+                  downloadTextFile("rolling-state-config.json", prettyJson(activeConfig), "application/json");
                 }}
               >
                 Download JSON
@@ -696,7 +590,7 @@ export function ConnectAgentWizard({
                 size="sm"
                 variant="secondary"
                 icon={FileDown}
-                onClick={() => download("gateway-config.json", prettyJson(onboardingConfig), "application/json")}
+                onClick={() => downloadTextFile("gateway-config.json", prettyJson(onboardingConfig), "application/json")}
               >
                 Download gateway-config.json
               </Button>
