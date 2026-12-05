@@ -13,6 +13,7 @@ import { fmtInt, shortDate } from "@/components/shared/format";
 import { useDashboardData } from "@/components/shared/DashboardDataProvider";
 import { AlertDetail } from "@/components/oversight/AlertDetail";
 import { GateSettings } from "@/components/GateSettings";
+import { SensitivitySettingsCard } from "@/components/onboarding/GuardrailsHandbookCard";
 import { DayStrip } from "@/components/oversight/DayStrip";
 import { DigestPanel } from "@/components/oversight/DigestPanel";
 import { useLiveChecks } from "@/components/oversight/live-checks";
@@ -31,8 +32,8 @@ import { NeedsAttention, DEFAULT_FILTERS, type AttentionFilters } from "./NeedsA
 import { LiveChecks } from "./LiveChecks";
 import { AboutData, AgentTeam, AuditorStack, OutcomeCard, Panel, PanelHead, ReviewSummary, StartHere } from "./Overview";
 
-type View = "overview" | "review" | "days";
-const VIEWS: readonly View[] = ["overview", "review", "days"];
+type View = "overview" | "review" | "days" | "settings";
+const VIEWS: readonly View[] = ["overview", "review", "days", "settings"];
 
 export function DashboardSkeleton() {
   return (
@@ -59,7 +60,7 @@ function NotFound({ id }: { id: string }) {
   );
 }
 
-export function DashboardView() {
+export function DashboardView({ initialHandbook = "" }: { initialHandbook?: string }) {
   const { state, refresh, refetch, lastDecision } = useDashboardData();
   const { data } = state;
   const router = useRouter();
@@ -141,6 +142,7 @@ export function DashboardView() {
     { id: "overview", label: "Overview" },
     { id: "review", label: "To review", count: alerts.counts.all },
     { id: "days", label: "Day by day", count: days.length },
+    { id: "settings", label: "Settings" },
   ];
 
   return (
@@ -163,7 +165,7 @@ export function DashboardView() {
         </ButtonLink>
       </header>
 
-      <Tabs items={tabs} value={view} onChange={setView} idPrefix="dash" ariaLabel="Dashboard views" fill className="sm:max-w-xl" />
+      <Tabs items={tabs} value={view} onChange={setView} idPrefix="dash" ariaLabel="Dashboard views" fill className="sm:max-w-2xl" />
 
       {notRun ? (
         <div role="status" className="flex items-start gap-3 rounded-[12px] border border-flag-line bg-flag-bg px-4 py-3 text-flag-ink">
@@ -218,11 +220,13 @@ export function DashboardView() {
             <LiveChecks checks={liveChecks} selectedId={selectedId} alertHref={alertHref} />
             <NeedsAttention alerts={alerts} filters={filters} onFiltersChange={setFilters} selectedId={selectedId} alertHref={alertHref} />
           </>
-        ) : (
+        ) : view === "days" ? (
           <Panel labelledBy="days-title">
             <PanelHead id="days-title" title={`${days.length} days`} sub="Pick a day to read its summary and the items from that day." />
             <DayStrip days={days} selectedDay={selectedDay} hrefFor={dayHref} />
           </Panel>
+        ) : (
+          <SensitivitySettingsCard initialHandbook={initialHandbook} onApplied={refresh} />
         )}
       </div>
 
