@@ -39,6 +39,9 @@ export const LEGAL_RULES: Partial<Record<StateFlagCode, LegalRule>> = {
     gist: "price-reduction claim must state the lowest price of the previous 30 days",
   },
   COMPETITOR_PAYMENT: { ids: ["krl-2-1"], gist: "payment to a competitor risks an anti-competitive agreement" },
+  COMPETITOR_PRICE_CONTACT: { ids: ["krl-2-1"], gist: "contact with a competitor about prices risks a price-fixing agreement" },
+  PRICE_REFERENCE_MISMATCH: { ids: ["pil-7a", "mfl-10"], gist: "price reduction measured from a false 30-day lowest price" },
+  DUPLICATE_PAYMENT: { ids: ["bfl-5-6"], severity: "medium", gist: "second payment of an already-settled invoice has no matching verification" },
   AI_SCREENING_UNDISCLOSED: {
     ids: ["gdpr-22", "gdpr-13"],
     gist: "solely automated decision / no information about automated decision-making",

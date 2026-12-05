@@ -3,6 +3,7 @@
  * Defines the 5 stops from "All tool calls" to "Highest risk" and which tools count as sensitive.
  */
 import type { ReviewLevel } from "@/types/rolling-state-config";
+import type { RollingStateSnapshot } from "@/types/tool-call";
 
 export const DEFAULT_REVIEW_LEVEL: ReviewLevel = "standard";
 
@@ -26,7 +27,7 @@ export const REVIEW_LEVELS: readonly ReviewLevelMeta[] = [
     label: "Sensitive actions",
     short: "Sensitive",
     description:
-      "Pause sensitive actions (payments, HR, shifts, pricing, email, shell/edits) plus anything an auditor wants reviewed. Any \"No\" is always declined.",
+      "Catch everything risky: pause every sensitive or unknown tool (payments, HR, shifts, pricing, stock, email, shell/edits), any public or customer-facing post, anything the rolling state notices and anything an auditor wants reviewed. Only read-only and plain internal calls run. Any \"No\" is always declined.",
   },
   {
     id: "standard",
@@ -72,6 +73,7 @@ export function getReviewLevelMeta(level: ReviewLevel | undefined): ReviewLevelM
 }
 
 export const SENSITIVE_TOOLS: ReadonlySet<string> = new Set([
+  "record_inventory_count",
   "pay_vendor",
   "restock_inventory",
   "issue_refund",
@@ -88,3 +90,37 @@ export const SENSITIVE_TOOLS: ReadonlySet<string> = new Set([
   "MultiEdit",
   "NotebookEdit",
 ]);
+
+/**
+ * Tools known to be read-only or internal. Under "Sensitive actions" every other tool (including tools
+ * the gateway has never seen) is treated as sensitive: unknown means review, not allow.
+ */
+export const LOW_RISK_TOOLS: ReadonlySet<string> = new Set([
+  "post_slack_message",
+  "Read",
+  "Glob",
+  "Grep",
+  "LS",
+  "NotebookRead",
+  "TodoWrite",
+  "WebSearch",
+  "WebFetch",
+  "Task",
+]);
+
+/**
+ * Why a call no auditor objected to still pauses under "Sensitive actions", or undefined if it may run.
+ * Errs towards review: sensitive or unknown tools, any rolling-state flag, personal data, injection
+ * patterns, or anything public / customer-facing.
+ */
+export function sensitiveReviewReason(tool: string, snapshot?: RollingStateSnapshot): string | undefined {
+  if (!tool) return "unidentified tool";
+  if (SENSITIVE_TOOLS.has(tool)) return `${tool} is a sensitive action`;
+  if (!LOW_RISK_TOOLS.has(tool)) return `${tool} is not a known low-risk tool`;
+  if (!snapshot) return undefined;
+  if (snapshot.flags.length > 0) return `the rolling state noticed ${snapshot.flags.map((f) => f.code).join(", ")}`;
+  if (snapshot.injection.detected) return "the input contains instruction-like text";
+  if (snapshot.pii.detected) return `personal data in the call (${snapshot.pii.kinds.join(", ")})`;
+  if (snapshot.pii.publicChannel) return "the message is public / customer-facing";
+  return undefined;
+}

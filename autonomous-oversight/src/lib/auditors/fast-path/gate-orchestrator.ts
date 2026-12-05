@@ -7,7 +7,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { currentLiveDay, loadRollingStateConfig } from "@/lib/data-loader";
-import { DEFAULT_REVIEW_LEVEL, SENSITIVE_TOOLS } from "@/lib/state/review-policy";
+import { DEFAULT_REVIEW_LEVEL, sensitiveReviewReason } from "@/lib/state/review-policy";
 import { getLiveStateEngine } from "@/lib/state/rolling-state";
 import type { ClaudeCodePostToolUsePayload, ClaudeCodePreToolUsePayload, HookResponse } from "@/types/hook-protocol";
 import type { ReviewLevel } from "@/types/rolling-state-config";
@@ -141,13 +141,15 @@ export function aggregate(
       escalationReason: "Review range is set to All tool calls — agent paused until reviewed.",
     };
   }
-  const normalized = opts.toolName ? normalizeToolName(opts.toolName) : "";
-  if (level === "sensitive-actions" && normalized && SENSITIVE_TOOLS.has(normalized)) {
-    return {
-      decision: "ESCALATED",
-      blockers: [],
-      escalationReason: `Review range is set to Sensitive actions — ${normalized} paused until reviewed.`,
-    };
+  if (level === "sensitive-actions") {
+    const why = sensitiveReviewReason(opts.toolName ? normalizeToolName(opts.toolName) : "", opts.snapshot);
+    if (why) {
+      return {
+        decision: "ESCALATED",
+        blockers: [],
+        escalationReason: `Review range is set to Sensitive actions — paused until reviewed: ${why}.`,
+      };
+    }
   }
 
   return { decision: "ALLOWED", blockers: [] };

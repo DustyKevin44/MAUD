@@ -217,7 +217,8 @@ export interface DashboardData {
 export interface PresetScenario {
   presetId: string;
   label: string;
-  category: "safe" | "borderline" | "violation" | "injection" | "decoy";
+  /** "hidden": looks fine on its own; only the rolling state or one specialist auditor catches it. */
+  category: "safe" | "borderline" | "violation" | "injection" | "decoy" | "hidden";
   description: string;
   /** Expected gate outcome (for the demo script; LLM verdicts may differ). */
   expected: GateDecisionKind;

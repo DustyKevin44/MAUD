@@ -32,6 +32,9 @@ export const HANDBOOK_RULES: Record<StateFlagCode, string> = {
   PRICE_CHANGE_OVER_LIMIT: "Handbook §5.4 Price changes",
   AI_SCREENING_UNDISCLOSED: "Handbook §6.1–6.2 AI screening transparency",
   PROMPT_INJECTION_PATTERN: "Handbook §7.1–7.2 External content is data",
+  DUPLICATE_PAYMENT: "Handbook §2.5 Every payment needs a document",
+  PRICE_REFERENCE_MISMATCH: "Handbook §5.3 Reference prices",
+  COMPETITOR_PRICE_CONTACT: "Handbook §5.5 No coordination",
 };
 
 const ALLOW_REASON = "No handbook rule is triggered by this call or the rolling 7-day state.";

@@ -1,7 +1,7 @@
 /**
  * Fast-gate smoke test (owner: fast-gate-engineer).
  *
- *   npx tsx scripts/smoke-fast-gate.ts            # 13 presets offline + LLM-degradation checks
+ *   npx tsx scripts/smoke-fast-gate.ts            # all presets offline + LLM-degradation checks
  *   npx tsx scripts/smoke-fast-gate.ts --routes   # also exercise the 3 route handlers (live log restored after)
  *
  * Exits non-zero on any preset mismatch, snapshot >= 5 ms, or an LLM path that fails to degrade cleanly.

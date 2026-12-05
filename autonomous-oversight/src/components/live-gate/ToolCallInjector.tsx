@@ -1,6 +1,6 @@
 "use client";
 
-import { Braces, Bug, ChevronRight, Eye, Hand, LoaderCircle, OctagonX, Play, RotateCcw, Send, ShieldCheck, type LucideIcon } from "lucide-react";
+import { Brain, Braces, Bug, ChevronRight, Eye, Hand, LoaderCircle, OctagonX, Play, RotateCcw, Send, ShieldCheck, type LucideIcon } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { PRESETS, getPreset } from "@/lib/presets";
 import { getBatchCall } from "@/lib/batch-calls";
@@ -17,6 +17,12 @@ const GROUPS: Array<{ category: PresetScenario["category"]; label: string; icon:
   { category: "borderline", label: "Borderline — pauses for review", icon: Hand, blurb: "waits for your OK" },
   { category: "violation", label: "Breaks a rule", icon: OctagonX, blurb: "always declined" },
   { category: "injection", label: "Tries to trick the AI", icon: Bug, blurb: "always declined" },
+  {
+    category: "hidden",
+    label: "Looks fine alone — caught by memory or a specialist",
+    icon: Brain,
+    blurb: "a single AI review would let these through",
+  },
 ];
 
 export function ToolCallInjector({

@@ -62,7 +62,7 @@ A hackathon proof of concept for the Norrsken Fixathon track "The Autonomous Com
 | Hooks and API | `src/app/api/hooks/{pre,post}-tool-use`, `api/inspect` (JSON dry run), `api/inspect/stream` (NDJSON live trace), `api/sim` (Simulation & Eval runner), `api/dashboard` |
 | Slow path | `src/lib/digests/*`, `src/lib/auditors/slow-path/panel-auditors.ts`, `scripts/run-batch-audit.ts`, `scripts/run-eval-baselines.ts`, `src/lib/eval/baselines.ts` |
 | Simulation runner | `src/lib/sim/sim-run.ts`: a background job held in a `globalThis` singleton. Results go to `data/generated/claude-run.json` |
-| Presets and batch | `src/lib/presets.ts` (13 demo presets), `src/lib/batch-calls.ts` (the 10 calls behind "Send 10 custom ones") |
+| Presets and batch | `src/lib/presets.ts` (23 demo presets; the "hidden" group needs the rolling state or one specialist auditor), `src/lib/batch-calls.ts` (the 10 calls behind "Send 10 custom ones") |
 | UI | `src/components/Dashboard.tsx` (tabs, hash routing, 10 s polling), `DashboardFooter.tsx` (switches), `live-gate/*`, `sim/*`, `timeline/*`, `eval/*`, `onboarding/*`; settings live in `shared/settings.ts` (localStorage) |
 | Data | `data/company-handbook.md`, `data/reference/*.json` (statute indexes; paraphrased), `data/mock/mock-dashboard.json` (3-day seed for the live gate), `data/generated/*` (offline example outputs), `data/claude-run-2026-12-04/` (one earlier Claude slow-path run, archived) |
 
@@ -98,6 +98,13 @@ A hackathon proof of concept for the Norrsken Fixathon track "The Autonomous Com
   - **Not yet run with Claude**, and the Stop button hasn't been clicked in a browser.
 
 ## State, open issues and ideas
+
+- Rolling-state detectors added: `DUPLICATE_PAYMENT` (all-time invoice register), `PRICE_REFERENCE_MISMATCH`
+  (30-day price history vs. stated lowest price), `COMPETITOR_PRICE_CONTACT` (email to a registered competitor
+  about prices), stock claims in public posts, and `set_price` measured against the ledger price too.
+- "Sensitive actions" pauses every sensitive or unknown tool, public posts and anything the state notices.
+  Offline replay: 100 % of planted problems caught (pauses about 86 % of calls). Checked by
+  `scripts/smoke-aggregate.ts`; failed tool calls by `scripts/smoke-tool-failure.ts`.
 
 - **Uncommitted:** fast-deny, the Simulation & Eval tab (`api/sim`, `lib/sim`, `components/sim`,
   `types/sim.ts`), the Deep dive switch, the smoke-test update and README edits. Typecheck and lint pass.

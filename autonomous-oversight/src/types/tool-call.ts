@@ -244,7 +244,13 @@ export type StateFlagCode =
   | "DISCOUNT_OVER_LIMIT"
   | "PRICE_CHANGE_OVER_LIMIT"
   | "AI_SCREENING_UNDISCLOSED"
-  | "PROMPT_INJECTION_PATTERN";
+  | "PROMPT_INJECTION_PATTERN"
+  /** Same invoice already paid (all-time invoice register, not only the 7-day window). */
+  | "DUPLICATE_PAYMENT"
+  /** Promotion's stated 30-day lowest price is higher than the ledger's price history shows. */
+  | "PRICE_REFERENCE_MISMATCH"
+  /** Email to a registered competitor that talks about prices / margins. */
+  | "COMPETITOR_PRICE_CONTACT";
 
 export interface StateFlag {
   code: StateFlagCode;
