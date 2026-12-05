@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { ArrowRight, Cpu, Gauge, Layers, Microscope, ShieldQuestion, Sparkles, Timer } from "lucide-react";
+import { ArrowRight, ChevronRight, Cpu, Gauge, Layers, Microscope, ShieldQuestion, Sparkles, Timer } from "lucide-react";
 import type { DashboardData } from "@/types/dashboard";
 import type { GateDecision } from "@/types/verdict";
 import { FAST_AUDITOR_LABELS } from "@/types/verdict";
@@ -23,14 +23,14 @@ function PanelTitle({ eyebrow, title, sub }: { eyebrow: string; title: string; s
 }
 
 const FLOW: Array<{ icon: typeof Cpu; title: string; body: string }> = [
-  { icon: ShieldQuestion, title: "Agent proposes an action", body: "Claude Code's PreToolUse hook holds the tool call." },
-  { icon: Gauge, title: "Rolling state", body: "Deterministic facts from executed history: 7-day spend, hours, PII, injection patterns." },
-  { icon: Layers, title: "Three auditors in parallel", body: "Same tool call and state, separate calls, no shared context." },
-  { icon: Microscope, title: "Non-dilutive decision", body: "One strong no is enough. Nobody can outvote a blocking auditor." },
+  { icon: ShieldQuestion, title: "Your agent wants to act", body: "The action is held for a moment before it runs (Claude Code’s PreToolUse hook)." },
+  { icon: Gauge, title: "Recent history is added", body: "Facts from the last 7 days: spend per vendor, hours worked, personal data, trick patterns." },
+  { icon: Layers, title: "Three auditors check it", body: "Each gets the same action and facts, separately. None sees the others’ answers." },
+  { icon: Microscope, title: "One no is enough", body: "Nobody can outvote an auditor that objects." },
 ];
 
 const AGGREGATION = [
-  { when: "Any auditor blocks with high or critical severity", hook: "deny + reason", status: "blocked" as const, then: "Stopped. The reason goes back to the agent and a person is asked to review." },
+  { when: "Any auditor blocks with high or critical severity", hook: "deny + reason", status: "blocked" as const, then: "Blocked. The reason goes back to the agent and a person is asked to review." },
   { when: "Any auditor blocks with low or medium severity (and none high)", hook: "ask", status: "paused" as const, then: "Held until a person approves or rejects it." },
   { when: "All three allow", hook: "allow", status: "clear" as const, then: "The action runs." },
 ];
@@ -53,9 +53,9 @@ export function AuditorsPanel({ data, lastDecision }: { data: DashboardData; las
     <div className="flex flex-col gap-10">
       <section>
         <PanelTitle
-          eyebrow="Real time"
-          title="The gate: every action, before it runs"
-          sub="Each tool call an agent makes is held while the auditors decide. The flow is the same for the simulation, the Demo page and real Claude Code traffic."
+          eyebrow="Before it runs"
+          title="Every action is checked first"
+          sub="The same four steps for the demo, the simulation and your own connected agents."
         />
         <ol className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {FLOW.map((f, i) => {
@@ -109,7 +109,7 @@ export function AuditorsPanel({ data, lastDecision }: { data: DashboardData; las
                 </dl>
                 <div className="rounded-[10px] border border-line bg-panel-2 px-3 py-2.5 text-[13px] text-ink-2">
                   <p className="font-semibold text-ink">What it sees</p>
-                  <p className="mt-0.5">The proposed tool call and the rolling state. Never the other auditors’ verdicts.</p>
+                  <p className="mt-0.5">The action and the recent-history facts. Never the other auditors’ answers.</p>
                 </div>
               </article>
             );
@@ -118,7 +118,7 @@ export function AuditorsPanel({ data, lastDecision }: { data: DashboardData; las
       </section>
 
       <section>
-        <PanelTitle eyebrow="Decision rule" title="How three answers become one" sub="Non-dilutive: the strictest auditor decides. This is what the hook sends back to Claude Code." />
+        <PanelTitle eyebrow="Decision rule" title="How three answers become one" sub="The strictest auditor decides. The middle column is what is sent back to the agent." />
         <div className="overflow-hidden rounded-[14px] border border-line">
           {AGGREGATION.map((r, i) => (
             <div key={r.hook} className={cn("grid gap-2 bg-panel px-4 py-4 sm:grid-cols-[minmax(0,1.4fr)_auto_minmax(0,1.4fr)] sm:items-center sm:gap-6 sm:px-5", i > 0 && "border-t border-line")}>
@@ -133,8 +133,12 @@ export function AuditorsPanel({ data, lastDecision }: { data: DashboardData; las
         </div>
       </section>
 
-      <section>
-        <PanelTitle eyebrow="Engine and speed" title="Models and latency" />
+      <details className="group">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-[14px] border border-line bg-panel px-4 text-[15px] font-semibold text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+          <ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90" />
+          AI models and speed
+        </summary>
+        <div className="pt-4">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-[14px] border border-line bg-panel p-4">
             <p className="flex items-center gap-1.5 text-eyebrow uppercase text-ink-3">
@@ -172,13 +176,14 @@ export function AuditorsPanel({ data, lastDecision }: { data: DashboardData; las
         <p className="mt-3 text-[13px] text-ink-3">
           The batch numbers above come from the stored audit. Live latency with Claude shows on the Demo page for each run.
         </p>
-      </section>
+        </div>
+      </details>
 
       <section>
         <PanelTitle
-          eyebrow="Across days"
-          title="The review panel"
-          sub="Five reviewers each read every daily digest with their own mandate, to catch patterns no single action reveals. They never see each other’s findings. Before a high or critical finding or a freeze recommendation goes out, the raw events behind it are re-checked; unverified findings are downgraded."
+          eyebrow="Every day"
+          title="The daily review"
+          sub="Five reviewers each read every daily summary from their own angle, to catch patterns no single action shows. Serious findings are double-checked against the raw records before they reach you."
         />
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {REVIEWER_ORDER.map((id) => (

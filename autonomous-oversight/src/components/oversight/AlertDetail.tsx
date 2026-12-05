@@ -146,7 +146,7 @@ export function AlertDetail({
         )}
         {dayHref && alert.digestDays.length ? (
           <p className="mt-3 text-[13px] text-ink-2">
-            Daily digest{alert.digestDays.length === 1 ? "" : "s"}:{" "}
+            Daily summar{alert.digestDays.length === 1 ? "y" : "ies"}:{" "}
             {alert.digestDays.slice(0, 12).map((d, i) => (
               <span key={d}>
                 {i ? ", " : ""}

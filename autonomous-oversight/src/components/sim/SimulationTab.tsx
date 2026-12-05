@@ -89,7 +89,7 @@ export function SimulationTab({ onRunFinished }: { onRunFinished: () => void }) 
         <CardHeader
           icon={FlaskConical}
           title="Simulation"
-          subtitle="Run the 3-auditor pre-execution gate and the Single Monolithic Auditor in parallel over the first N events of the 30-day café simulation. Stop at any time: finished audits are kept and saved for the Evaluation tab."
+          subtitle="Run the 3-auditor pre-execution gate and the Single Monolithic Auditor in parallel over the first N actions of the example company’s simulation. Stop at any time: finished audits are kept and saved for the Evaluation tab."
         />
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end gap-3">

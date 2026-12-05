@@ -9,7 +9,7 @@ function dayLabel(d: DayVM): string {
   if (d.realtime) parts.push(`${d.realtime} caught in real time`);
   if (d.acrossDays) parts.push(`${d.acrossDays} found across days`);
   if (!d.realtime && !d.acrossDays) parts.push("nothing flagged");
-  parts.push(d.digest ? "open the daily digest" : "no digest");
+  parts.push(d.digest ? "open the daily summary" : "no summary");
   return parts.join(". ");
 }
 

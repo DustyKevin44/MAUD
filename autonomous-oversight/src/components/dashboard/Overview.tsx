@@ -267,12 +267,12 @@ export function AuditorStack({
   return (
     <Panel labelledBy="auditors-title">
       <PanelHead id="auditors-title" title="Your three auditors" sub="Each one checks every action on its own, before it runs." />
-      <ul className="grid gap-3 lg:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         {cards.map((c) => {
           const Icon = AUDITOR_ICON[c.id];
           const top = c.topRules[0];
           return (
-            <li key={c.id} className="flex flex-col rounded-[12px] border border-line bg-panel-2 p-4">
+            <li key={c.id} className="flex min-w-0 flex-col rounded-[12px] border border-line bg-panel-2 p-4">
               <div className="flex items-start gap-3">
                 <span className="grid size-10 shrink-0 place-items-center rounded-[10px] border border-line-strong bg-panel-3">
                   <Icon aria-hidden className="size-5 text-ink" />

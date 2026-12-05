@@ -4,7 +4,7 @@ import { loadHandbook } from "@/lib/data-loader";
 import { TechnicalSkeleton, TechnicalView } from "@/components/technical/TechnicalView";
 
 export const metadata: Metadata = {
-  title: "Technical",
+  title: "How it works",
   description: "The auditors, the rules they enforce, the audit log, the evaluation, simulation runs and how to connect an agent.",
 };
 

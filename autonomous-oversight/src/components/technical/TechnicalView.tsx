@@ -18,10 +18,10 @@ import { AuditLogPanel } from "./AuditLogPanel";
 export type TechTab = "auditors" | "rules" | "log" | "evaluation" | "simulation" | "connect";
 
 const TABS: TabItem<TechTab>[] = [
-  { id: "auditors", label: "Auditors", icon: ShieldCheck },
+  { id: "auditors", label: "The auditors", icon: ShieldCheck },
   { id: "rules", label: "Rules", icon: ScrollText },
-  { id: "log", label: "Audit log", icon: ListTree },
-  { id: "evaluation", label: "Evaluation", icon: FlaskConical },
+  { id: "log", label: "Activity log", icon: ListTree },
+  { id: "evaluation", label: "Test results", icon: FlaskConical },
   { id: "simulation", label: "Simulation", icon: Play },
   { id: "connect", label: "Connect", icon: Plug },
 ];
@@ -76,11 +76,11 @@ export function TechnicalView({ initialHandbook }: { initialHandbook: string }) 
   return (
     <div className="flex flex-col gap-6">
       <header className="max-w-3xl">
-        <p className="text-eyebrow uppercase text-accent">Technical</p>
-        <h1 className="mt-2 text-[30px] font-bold leading-tight tracking-tight text-ink sm:text-[40px]">How the oversight works</h1>
+        <p className="text-eyebrow uppercase text-accent">How it works</p>
+        <h1 className="mt-2 text-[30px] font-bold leading-tight tracking-tight text-ink sm:text-[40px]">The detail behind the dashboard</h1>
         <p className="mt-2 text-[15px] text-ink-2">
-          The auditors and how they decide, the rules they enforce, every logged action, the evaluation, simulation runs, and how to
-          connect your own agent.
+          For when you want to dig deeper: how the auditors decide, the rules they check, every logged action, the test results, and how
+          to connect your agents.
         </p>
       </header>
 
@@ -89,7 +89,7 @@ export function TechnicalView({ initialHandbook }: { initialHandbook: string }) 
         value={tab}
         onChange={(id) => router.replace(`/technical?tab=${id}`, { scroll: false })}
         idPrefix="tech"
-        ariaLabel="Technical sections"
+        ariaLabel="How it works sections"
         className="sticky top-16 z-20 -mx-4 bg-page/95 px-2 backdrop-blur sm:-mx-6 sm:px-4"
       />
 

@@ -72,7 +72,7 @@ export function statusFromDecision(d: GateDecisionKind): GateStatus {
 /** What happens to the action, per the hook decision (deny / ask / allow). */
 export const OUTCOME_TEXT: Record<GateStatus, string> = {
   blocked:
-    "Stopped before it ran. The auditors' reason was sent back to the agent, and a person is asked to review it.",
+    "Blocked before it ran. The auditors' reason was sent back to the agent, and a person is asked to review it.",
   paused: "Held before it ran. The agent waits until a person approves or rejects it.",
   clear: "All three auditors allowed it, so the action went ahead.",
 };

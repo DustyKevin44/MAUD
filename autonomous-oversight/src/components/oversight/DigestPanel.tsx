@@ -87,7 +87,7 @@ export function DigestPanel({
 
           <section>
             <Eyebrow as="h3" className="mb-2">
-              What the digest says · {d.claims.length}
+              What the summary says · {d.claims.length}
             </Eyebrow>
             {d.claims.length ? (
               <ul className="divide-y divide-line rounded-[12px] border border-line bg-panel-2">
@@ -96,12 +96,12 @@ export function DigestPanel({
                 ))}
               </ul>
             ) : (
-              <p className="text-[14px] text-ink-3">The digest has no claims for this day.</p>
+              <p className="text-[14px] text-ink-3">The summary has no claims for this day.</p>
             )}
           </section>
         </>
       ) : (
-        <p className="rounded-[8px] border border-line bg-panel-2 px-3 py-3 text-[14px] text-ink-2">No digest was generated for this day.</p>
+        <p className="rounded-[8px] border border-line bg-panel-2 px-3 py-3 text-[14px] text-ink-2">No summary was generated for this day.</p>
       )}
 
       <section>
