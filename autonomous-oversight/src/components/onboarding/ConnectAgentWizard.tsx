@@ -402,23 +402,29 @@ export function ConnectAgentWizard({
             }
           />
 
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            {activeConfig.provenance.map((item) => {
-              const badge = SOURCE_BADGE[item.source];
-              return (
-                <div key={item.field} className="flex flex-col gap-1 rounded-xl border border-line bg-panel-2/60 px-3.5 py-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[14px] font-medium text-ink-2">{item.label}</span>
-                    <Badge tone={badge.tone} size="sm">
-                      {badge.label}
-                    </Badge>
+          {activeConfig.provenance.length > 0 ? (
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {activeConfig.provenance.map((item) => {
+                const badge = SOURCE_BADGE[item.source];
+                return (
+                  <div key={item.field} className="flex flex-col gap-1 rounded-xl border border-line bg-panel-2/60 px-3.5 py-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[14px] font-medium text-ink-2">{item.label}</span>
+                      <Badge tone={badge.tone} size="sm">
+                        {badge.label}
+                      </Badge>
+                    </div>
+                    <div className="text-base font-semibold text-ink">{item.value}</div>
+                    <div className="text-[13px] text-ink-3">{item.citation}</div>
                   </div>
-                  <div className="text-base font-semibold text-ink">{item.value}</div>
-                  <div className="text-[13px] text-ink-3">{item.citation}</div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="rounded-xl border border-line bg-panel-2/40 px-3.5 py-3 text-[15px] text-ink-2">
+              No rolling-state rules active. Add policies to the handbook or enable a regulatory pack above.
+            </p>
+          )}
 
           {activeConfig.suspendedVendors.length > 0 ? (
             <div className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3.5 py-2.5 text-[15px]">

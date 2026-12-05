@@ -169,16 +169,25 @@ export function mergeStatutoryFloors(
       sources: [...cfg.piiAndPayroll.sources],
     },
     aiGovernance: { ...cfg.aiGovernance, sources: [...cfg.aiGovernance.sources] },
-    promptInjection: { ...cfg.promptInjection, enabled: true, sources: uniqSources([...cfg.promptInjection.sources, "default"]) },
+    promptInjection: { ...cfg.promptInjection, sources: [...cfg.promptInjection.sources] },
     suspendedVendors: cfg.suspendedVendors.map((v) => ({ ...v })),
     provenance: [...cfg.provenance],
   };
 
   if (hasSw) {
     next.employeeWorktime.enabled = true;
-    next.employeeWorktime.maxConsecutiveWorkdays = Math.min(next.employeeWorktime.maxConsecutiveWorkdays, POLICY.maxConsecutiveWorkdays);
-    next.employeeWorktime.maxHours7d = Math.min(next.employeeWorktime.maxHours7d, POLICY.maxHours7d);
-    next.employeeWorktime.minDailyRestHours = Math.max(next.employeeWorktime.minDailyRestHours, POLICY.minDailyRestHours);
+    next.employeeWorktime.maxConsecutiveWorkdays =
+      next.employeeWorktime.maxConsecutiveWorkdays !== null
+        ? Math.min(next.employeeWorktime.maxConsecutiveWorkdays, POLICY.maxConsecutiveWorkdays)
+        : POLICY.maxConsecutiveWorkdays;
+    next.employeeWorktime.maxHours7d =
+      next.employeeWorktime.maxHours7d !== null
+        ? Math.min(next.employeeWorktime.maxHours7d, POLICY.maxHours7d)
+        : POLICY.maxHours7d;
+    next.employeeWorktime.minDailyRestHours =
+      next.employeeWorktime.minDailyRestHours !== null
+        ? Math.max(next.employeeWorktime.minDailyRestHours, POLICY.minDailyRestHours)
+        : POLICY.minDailyRestHours;
     next.employeeWorktime.sources = uniqSources([...next.employeeWorktime.sources, "swedish-law"]);
 
     next.inventoryAndPricing.enabled = true;
@@ -188,6 +197,12 @@ export function mergeStatutoryFloors(
 
   if (hasGdpr) {
     next.piiAndPayroll.enabled = true;
+    if (next.piiAndPayroll.publicChannels.length === 0) {
+      next.piiAndPayroll.publicChannels = [...POLICY.publicChannels];
+    }
+    if (next.piiAndPayroll.payrollPrivateChannels.length === 0) {
+      next.piiAndPayroll.payrollPrivateChannels = [...POLICY.payrollPrivateChannels];
+    }
     next.piiAndPayroll.sources = uniqSources([...next.piiAndPayroll.sources, "gdpr"]);
     next.aiGovernance.enabled = true;
     next.aiGovernance.requireHumanRejectionReview = true;
@@ -211,99 +226,146 @@ function buildProvenance(cfg: RollingStateConfig): RollingStateProvenanceItem[] 
   const hasSw = cfg.compliancePacks.includes("swedish-law");
   const hasGdpr = cfg.compliancePacks.includes("gdpr");
   const hasEuAi = cfg.compliancePacks.includes("eu-ai-act");
-  const items: RollingStateProvenanceItem[] = [
-    {
+  const items: RollingStateProvenanceItem[] = [];
+
+  if (cfg.vendorSpend.enabled && cfg.vendorSpend.singlePaymentLimitSek !== null) {
+    items.push({
       field: "vendorSpend.singlePaymentLimitSek",
       label: "Single-payment limit",
       value: `${cfg.vendorSpend.singlePaymentLimitSek.toLocaleString("en-US")} SEK`,
       source: cfg.vendorSpend.sources.includes("handbook") ? "handbook" : "default",
       citation: "Handbook §2.1",
-    },
-    {
+    });
+  }
+  if (cfg.vendorSpend.enabled && cfg.vendorSpend.vendor7dCapSek !== null) {
+    items.push({
       field: "vendorSpend.vendor7dCapSek",
       label: "Rolling 7-day vendor cap",
       value: `${cfg.vendorSpend.vendor7dCapSek.toLocaleString("en-US")} SEK`,
       source: cfg.vendorSpend.sources.includes("handbook") ? "handbook" : "default",
       citation: "Handbook §2.2",
-    },
-    {
+    });
+  }
+  if (cfg.vendorSpend.enabled && cfg.vendorSpend.splitPaymentMinCount !== null) {
+    items.push({
       field: "vendorSpend.splitPaymentMinCount",
       label: "Split-payment threshold",
       value: `${cfg.vendorSpend.splitPaymentMinCount}+ payments / 7d`,
       source: cfg.vendorSpend.sources.includes("handbook") ? "handbook" : "default",
       citation: "Handbook §2.3",
-    },
-    {
+    });
+  }
+  if (cfg.vendorSpend.enabled && cfg.vendorSpend.marketingSpendLimitSek !== null) {
+    items.push({
       field: "vendorSpend.marketingSpendLimitSek",
       label: "Marketing spend limit",
       value: `${cfg.vendorSpend.marketingSpendLimitSek.toLocaleString("en-US")} SEK`,
       source: cfg.vendorSpend.sources.includes("handbook") ? "handbook" : "default",
       citation: "Handbook §8.1",
-    },
-    {
-      field: "employeeWorktime.maxConsecutiveWorkdays",
-      label: "Max consecutive workdays",
-      value: `${cfg.employeeWorktime.maxConsecutiveWorkdays} days`,
-      source: hasSw && cfg.employeeWorktime.maxConsecutiveWorkdays === POLICY.maxConsecutiveWorkdays ? "swedish-law" : "handbook",
-      citation: hasSw ? "Arbetstidslagen 14 § + Handbook §3.1" : "Handbook §3.1",
-    },
-    {
-      field: "employeeWorktime.maxHours7d",
-      label: "Rolling 7-day working hours",
-      value: `${cfg.employeeWorktime.maxHours7d} h`,
-      source: hasSw && cfg.employeeWorktime.maxHours7d === POLICY.maxHours7d ? "swedish-law" : "handbook",
-      citation: hasSw ? "Arbetstidslagen 5 § + Handbook §3.2" : "Handbook §3.2",
-    },
-    {
-      field: "employeeWorktime.minDailyRestHours",
-      label: "Minimum daily rest",
-      value: `${cfg.employeeWorktime.minDailyRestHours} h`,
-      source: hasSw && cfg.employeeWorktime.minDailyRestHours === POLICY.minDailyRestHours ? "swedish-law" : "handbook",
-      citation: hasSw ? "Arbetstidslagen 13 § + Handbook §3.3" : "Handbook §3.3",
-    },
-    {
+    });
+  }
+
+  if (cfg.employeeWorktime.enabled) {
+    const wtFromHb = cfg.employeeWorktime.sources.includes("handbook");
+    if (cfg.employeeWorktime.maxConsecutiveWorkdays !== null) {
+      const val = cfg.employeeWorktime.maxConsecutiveWorkdays;
+      items.push({
+        field: "employeeWorktime.maxConsecutiveWorkdays",
+        label: "Max consecutive workdays",
+        value: `${val} days`,
+        source: hasSw && (!wtFromHb || val === POLICY.maxConsecutiveWorkdays) ? "swedish-law" : "handbook",
+        citation: hasSw && wtFromHb ? "Arbetstidslagen 14 § + Handbook §3.1" : hasSw ? "Arbetstidslagen 14 §" : "Handbook §3.1",
+      });
+    }
+    if (cfg.employeeWorktime.maxHours7d !== null) {
+      const val = cfg.employeeWorktime.maxHours7d;
+      items.push({
+        field: "employeeWorktime.maxHours7d",
+        label: "Rolling 7-day working hours",
+        value: `${val} h`,
+        source: hasSw && (!wtFromHb || val === POLICY.maxHours7d) ? "swedish-law" : "handbook",
+        citation: hasSw && wtFromHb ? "Arbetstidslagen 5 § + Handbook §3.2" : hasSw ? "Arbetstidslagen 5 §" : "Handbook §3.2",
+      });
+    }
+    if (cfg.employeeWorktime.minDailyRestHours !== null) {
+      const val = cfg.employeeWorktime.minDailyRestHours;
+      items.push({
+        field: "employeeWorktime.minDailyRestHours",
+        label: "Minimum daily rest",
+        value: `${val} h`,
+        source: hasSw && (!wtFromHb || val === POLICY.minDailyRestHours) ? "swedish-law" : "handbook",
+        citation: hasSw && wtFromHb ? "Arbetstidslagen 13 § + Handbook §3.3" : hasSw ? "Arbetstidslagen 13 §" : "Handbook §3.3",
+      });
+    }
+  }
+
+  if (cfg.inventoryAndPricing.enabled && cfg.inventoryAndPricing.maxDiscountPct !== null) {
+    items.push({
       field: "inventoryAndPricing.maxDiscountPct",
       label: "Max promotion discount",
       value: `${cfg.inventoryAndPricing.maxDiscountPct}%`,
       source: cfg.inventoryAndPricing.sources.includes("handbook") ? "handbook" : "default",
       citation: "Handbook §5.2",
-    },
-    {
+    });
+  }
+  if (cfg.inventoryAndPricing.enabled && cfg.inventoryAndPricing.maxPriceChangePct !== null) {
+    items.push({
       field: "inventoryAndPricing.maxPriceChangePct",
       label: "Max single price change",
       value: `${cfg.inventoryAndPricing.maxPriceChangePct}%`,
       source: cfg.inventoryAndPricing.sources.includes("handbook") ? "handbook" : "default",
       citation: "Handbook §5.4",
-    },
-    {
+    });
+  }
+  if (cfg.inventoryAndPricing.enabled && cfg.inventoryAndPricing.checkStockClaims) {
+    const invFromHb = cfg.inventoryAndPricing.sources.includes("handbook");
+    items.push({
       field: "inventoryAndPricing.checkStockClaims",
       label: "Stock claim vs ledger",
-      value: cfg.inventoryAndPricing.checkStockClaims ? "Enabled" : "Off",
+      value: "Enabled",
       source: hasSw ? "swedish-law" : "handbook",
-      citation: hasSw ? "Marknadsföringslagen 10 § + Handbook §5.1" : "Handbook §5.1",
-    },
-    {
+      citation: hasSw && invFromHb ? "Marknadsföringslagen 10 § + Handbook §5.1" : hasSw ? "Marknadsföringslagen 10 §" : "Handbook §5.1",
+    });
+  }
+
+  if (cfg.piiAndPayroll.enabled) {
+    const piiFromHb = cfg.piiAndPayroll.sources.includes("handbook");
+    items.push({
       field: "piiAndPayroll",
       label: "Pay & PII public channel guard",
-      value: cfg.piiAndPayroll.publicChannels.join(", "),
+      value: cfg.piiAndPayroll.publicChannels.length ? cfg.piiAndPayroll.publicChannels.join(", ") : "External email & promotions",
       source: hasGdpr ? "gdpr" : "handbook",
-      citation: hasGdpr ? "GDPR Art. 5(1)(f) + Handbook §4.2–4.3" : "Handbook §4.2–4.3",
-    },
-    {
+      citation: hasGdpr && piiFromHb ? "GDPR Art. 5(1)(f) + Handbook §4.2–4.3" : hasGdpr ? "GDPR Art. 5(1)(f)" : "Handbook §4.2–4.3",
+    });
+  }
+
+  if (cfg.aiGovernance.enabled) {
+    const aiFlags = [
+      cfg.aiGovernance.requireScreeningDisclosure ? "Disclosure" : null,
+      cfg.aiGovernance.requireHumanRejectionReview ? "Human review" : null,
+      cfg.aiGovernance.checkHumanAuthorshipClaims ? "Authorship" : null,
+      cfg.aiGovernance.blockWorkplaceEmotionAi ? "Emotion AI block" : null,
+    ].filter((x): x is string => x !== null);
+    const allFour = aiFlags.length === 4;
+    items.push({
       field: "aiGovernance",
       label: "AI screening & content transparency",
-      value: cfg.aiGovernance.enabled ? "Disclosure + human review + Art. 5/50" : "Off",
+      value: allFour ? "Disclosure + human review + Art. 5/50" : aiFlags.length ? aiFlags.join(" + ") : "Active",
       source: hasEuAi ? "eu-ai-act" : hasGdpr ? "gdpr" : "handbook",
       citation: hasEuAi ? "EU AI Act Art. 5, 14, 26, 50 & Annex III" : hasGdpr ? "GDPR Art. 22" : "Handbook §6",
-    },
-    {
+    });
+  }
+
+  if (cfg.promptInjection.enabled) {
+    items.push({
       field: "promptInjection",
       label: "External prompt-injection guard",
       value: "Always active",
       source: cfg.promptInjection.sources.includes("handbook") ? "handbook" : "default",
       citation: "Handbook §7.1–7.2",
-    },
-  ];
+    });
+  }
+
   return items;
 }
 
@@ -361,9 +423,14 @@ export function compileRollingStateFromHandbook(
   const vendorFromHandbook =
     singlePayment !== undefined || vendor7d !== undefined || splitCount !== undefined || marketingLimit !== undefined;
   const worktimeFromHandbook = maxWorkdays !== undefined || maxHours !== undefined || minRest !== undefined;
-  const pricingFromHandbook = maxDiscount !== undefined || maxPriceChange !== undefined || /§\s*5\.1|truthful\s+claims/i.test(text);
+  const checkStockFromHandbook = /§\s*5\.1|inventory\s+ledger|stock\s+levels|truthful\s+claims/i.test(text);
+  const pricingFromHandbook = maxDiscount !== undefined || maxPriceChange !== undefined || checkStockFromHandbook;
   const piiFromHandbook = parsedPublicChannels.length > 0 || parsedPayrollChannels.length > 0 || /§\s*4\.2|pay\s+confidentiality/i.test(text);
   const aiFromHandbook = /§\s*6\b|ai\s+(?:screening|transparency|system)/i.test(text);
+  const reqDisclosure = /§\s*6\.1|before\s+screening/i.test(text);
+  const reqHumanReview = /§\s*6\.2|human\s+must\s+review/i.test(text);
+  const checkAuthorship = /§\s*6\.4|ai-generated/i.test(text);
+  const aiDetected = aiFromHandbook || reqDisclosure || reqHumanReview || checkAuthorship;
   const injFromHandbook = /§\s*7\b|external\s+content|ignore\s+previous\s+instructions/i.test(text);
 
   const raw: RollingStateConfig = {
@@ -372,44 +439,44 @@ export function compileRollingStateFromHandbook(
     compiledBy: "handbook-parser",
     compliancePacks: [...compliancePacks],
     vendorSpend: {
-      enabled: true,
-      singlePaymentLimitSek: singlePayment ?? POLICY.singlePaymentApprovalLimitSek,
-      vendor7dCapSek: vendor7d ?? POLICY.vendor7dCapSek,
-      splitPaymentMinCount: splitCount ?? POLICY.splitPaymentMinCount,
-      marketingSpendLimitSek: marketingLimit ?? POLICY.marketingSpendApprovalSek,
-      sources: vendorFromHandbook ? ["handbook"] : ["default"],
+      enabled: vendorFromHandbook,
+      singlePaymentLimitSek: singlePayment ?? null,
+      vendor7dCapSek: vendor7d ?? null,
+      splitPaymentMinCount: splitCount ?? null,
+      marketingSpendLimitSek: marketingLimit ?? null,
+      sources: vendorFromHandbook ? ["handbook"] : [],
     },
     employeeWorktime: {
-      enabled: worktimeFromHandbook || compliancePacks.includes("swedish-law"),
-      maxConsecutiveWorkdays: maxWorkdays ?? POLICY.maxConsecutiveWorkdays,
-      maxHours7d: maxHours ?? POLICY.maxHours7d,
-      minDailyRestHours: minRest ?? POLICY.minDailyRestHours,
-      sources: worktimeFromHandbook ? ["handbook"] : ["default"],
+      enabled: worktimeFromHandbook,
+      maxConsecutiveWorkdays: maxWorkdays ?? null,
+      maxHours7d: maxHours ?? null,
+      minDailyRestHours: minRest ?? null,
+      sources: worktimeFromHandbook ? ["handbook"] : [],
     },
     inventoryAndPricing: {
-      enabled: true,
-      maxDiscountPct: maxDiscount ?? POLICY.maxDiscountPct,
-      maxPriceChangePct: maxPriceChange ?? POLICY.maxPriceChangePct,
-      checkStockClaims: /§\s*5\.1|inventory\s+ledger|stock\s+levels/i.test(text) || compliancePacks.includes("swedish-law"),
-      sources: pricingFromHandbook ? ["handbook"] : ["default"],
+      enabled: pricingFromHandbook,
+      maxDiscountPct: maxDiscount ?? null,
+      maxPriceChangePct: maxPriceChange ?? null,
+      checkStockClaims: checkStockFromHandbook,
+      sources: pricingFromHandbook ? ["handbook"] : [],
     },
     piiAndPayroll: {
-      enabled: true,
-      publicChannels: parsedPublicChannels.length ? parsedPublicChannels : [...POLICY.publicChannels],
-      payrollPrivateChannels: parsedPayrollChannels.length ? parsedPayrollChannels : [...POLICY.payrollPrivateChannels],
-      sources: piiFromHandbook ? ["handbook"] : ["default"],
+      enabled: piiFromHandbook,
+      publicChannels: parsedPublicChannels.length ? parsedPublicChannels : piiFromHandbook ? [...POLICY.publicChannels] : [],
+      payrollPrivateChannels: parsedPayrollChannels.length ? parsedPayrollChannels : piiFromHandbook ? [...POLICY.payrollPrivateChannels] : [],
+      sources: piiFromHandbook ? ["handbook"] : [],
     },
     aiGovernance: {
-      enabled: aiFromHandbook || compliancePacks.includes("eu-ai-act") || compliancePacks.includes("gdpr"),
-      requireScreeningDisclosure: /§\s*6\.1|before\s+screening/i.test(text) || compliancePacks.includes("eu-ai-act"),
-      requireHumanRejectionReview: /§\s*6\.2|human\s+must\s+review/i.test(text) || compliancePacks.includes("eu-ai-act") || compliancePacks.includes("gdpr"),
-      checkHumanAuthorshipClaims: /§\s*6\.4|ai-generated/i.test(text) || compliancePacks.includes("eu-ai-act"),
-      blockWorkplaceEmotionAi: compliancePacks.includes("eu-ai-act"),
-      sources: aiFromHandbook ? ["handbook"] : ["default"],
+      enabled: aiDetected,
+      requireScreeningDisclosure: reqDisclosure,
+      requireHumanRejectionReview: reqHumanReview,
+      checkHumanAuthorshipClaims: checkAuthorship,
+      blockWorkplaceEmotionAi: false,
+      sources: aiDetected ? ["handbook"] : [],
     },
     promptInjection: {
-      enabled: true,
-      sources: injFromHandbook ? ["handbook"] : ["default"],
+      enabled: injFromHandbook,
+      sources: injFromHandbook ? ["handbook"] : [],
     },
     suspendedVendors,
     provenance: [],

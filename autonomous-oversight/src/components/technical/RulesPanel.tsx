@@ -102,21 +102,27 @@ export function RulesPanel({ data, active }: { data: DashboardData; active: bool
               {fmtWhen(load.config.generatedAt)} · packs:{" "}
               {load.config.compliancePacks.length ? load.config.compliancePacks.map((p) => PACK_LABEL[p] ?? p).join(", ") : "none"}
             </p>
-            <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {load.config.provenance.map((p) => {
-                const src = SOURCE[p.source] ?? SOURCE.default;
-                return (
-                  <li key={p.field} className="flex flex-col gap-2 rounded-[14px] border border-line bg-panel p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <p className="text-[14px] text-ink-2">{p.label}</p>
-                      <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[12px] font-semibold", src.cls)}>{src.label}</span>
-                    </div>
-                    <p className="text-[20px] font-bold leading-tight text-ink [overflow-wrap:anywhere]">{p.value}</p>
-                    {p.citation ? <p className="font-mono text-[12px] text-ink-3 [overflow-wrap:anywhere]">{p.citation}</p> : null}
-                  </li>
-                );
-              })}
-            </ul>
+            {load.config.provenance.length ? (
+              <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {load.config.provenance.map((p) => {
+                  const src = SOURCE[p.source] ?? SOURCE.default;
+                  return (
+                    <li key={p.field} className="flex flex-col gap-2 rounded-[14px] border border-line bg-panel p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="text-[14px] text-ink-2">{p.label}</p>
+                        <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[12px] font-semibold", src.cls)}>{src.label}</span>
+                      </div>
+                      <p className="text-[20px] font-bold leading-tight text-ink [overflow-wrap:anywhere]">{p.value}</p>
+                      {p.citation ? <p className="font-mono text-[12px] text-ink-3 [overflow-wrap:anywhere]">{p.citation}</p> : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="rounded-[14px] border border-line bg-panel p-4 text-[14px] text-ink-3">
+                No deterministic rolling-state rules are active. Add rules to the handbook or enable a compliance pack.
+              </p>
+            )}
             {load.config.suspendedVendors.length ? (
               <div className="mt-4 rounded-[14px] border border-block-line bg-block-bg/60 p-4">
                 <p className="flex items-center gap-2 font-semibold text-block-ink">

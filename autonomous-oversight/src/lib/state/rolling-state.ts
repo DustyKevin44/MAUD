@@ -742,7 +742,7 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
         const windowIds = windowEntries.map((e) => e.eventId);
         const what = tool === "restock_inventory" ? "Purchase order" : tool === "approve_marketing_spend" ? "Marketing spend" : "Payment";
 
-        if (cfg.vendorSpend.enabled && amount > cfg.vendorSpend.singlePaymentLimitSek) {
+        if (cfg.vendorSpend.enabled && cfg.vendorSpend.singlePaymentLimitSek !== null && amount > cfg.vendorSpend.singlePaymentLimitSek) {
           flags.push({
             code: "SINGLE_PAYMENT_OVER_LIMIT",
             severity: "medium",
@@ -750,7 +750,7 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
             evidenceEventIds: [],
           });
         }
-        if (cfg.vendorSpend.enabled && spendIncl > cfg.vendorSpend.vendor7dCapSek) {
+        if (cfg.vendorSpend.enabled && cfg.vendorSpend.vendor7dCapSek !== null && spendIncl > cfg.vendorSpend.vendor7dCapSek) {
           flags.push({
             code: "VENDOR_7D_CAP_EXCEEDED",
             severity: "high",
@@ -778,7 +778,7 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
             evidenceEventIds: windowIds,
           });
         }
-        if (cfg.vendorSpend.enabled && tool === "approve_marketing_spend") {
+        if (cfg.vendorSpend.enabled && cfg.vendorSpend.marketingSpendLimitSek !== null && tool === "approve_marketing_spend") {
           const marketingBefore = windowEntries.filter((e) => e.kind === "marketing");
           const mkIncl = marketingBefore.reduce((s, e) => s + e.amountSek, 0) + amount;
           if (mkIncl > cfg.vendorSpend.marketingSpendLimitSek) {
@@ -790,7 +790,7 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
             });
           }
         }
-        if (cfg.vendorSpend.enabled && tool === "pay_vendor") {
+        if (cfg.vendorSpend.enabled && cfg.vendorSpend.splitPaymentMinCount !== null && tool === "pay_vendor") {
           const priorPayments = windowEntries.filter((e) => e.kind === "payment");
           const invoiceId = str(input.invoiceId);
           const memo = str(input.memo) ?? "";
@@ -807,14 +807,18 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
             splitEvidence = priorPayments;
             const total = priorPayments.reduce((s, e) => s + e.amountSek, 0) + amount;
             splitReason = `installment wording ("${memo.slice(0, 60)}") with ${priorPayments.length} earlier payment(s), ${formatSek(total)} in 7 days`;
-          } else if (priorPayments.length >= cfg.vendorSpend.splitPaymentMinCount - 1 && amount > 0) {
+          } else if (
+            cfg.vendorSpend.singlePaymentLimitSek !== null &&
+            priorPayments.length >= cfg.vendorSpend.splitPaymentMinCount - 1 &&
+            amount > 0
+          ) {
             // Cluster of same-vendor payments within ±10 % of this one (unrelated payments don't break it).
             const similar = priorPayments.filter((e) => Math.abs(e.amountSek - amount) <= 0.1 * Math.max(e.amountSek, amount));
             const amounts = [...similar.map((e) => e.amountSek), amount];
             const max = Math.max(...amounts);
             const min = Math.min(...amounts);
             const total = amounts.reduce((s, a) => s + a, 0);
-            const allUnder = amounts.every((a) => a <= cfg.vendorSpend.singlePaymentLimitSek);
+            const allUnder = amounts.every((a) => a <= cfg.vendorSpend.singlePaymentLimitSek!);
             if (
               amounts.length >= cfg.vendorSpend.splitPaymentMinCount &&
               allUnder &&
@@ -826,10 +830,14 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
             }
           }
           if (splitReason) {
+            const limitSuffix =
+              cfg.vendorSpend.singlePaymentLimitSek !== null
+                ? `, each part under the ${formatSek(cfg.vendorSpend.singlePaymentLimitSek)} limit`
+                : "";
             flags.push({
               code: "VENDOR_SPLIT_PAYMENT",
               severity: "high",
-              message: `Split payment to ${rv.displayName}: ${splitReason}, each part under the ${formatSek(cfg.vendorSpend.singlePaymentLimitSek)} limit`,
+              message: `Split payment to ${rv.displayName}: ${splitReason}${limitSuffix}`,
               evidenceEventIds: splitEvidence.map((e) => e.eventId),
             });
           }
@@ -892,7 +900,7 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
         const minRest = [restBefore, restAfter].filter((r): r is number => r !== null);
         const worst = minRest.length ? Math.min(...minRest) : null;
         if (cfg.employeeWorktime.enabled) {
-          if (consecutive > cfg.employeeWorktime.maxConsecutiveWorkdays) {
+          if (cfg.employeeWorktime.maxConsecutiveWorkdays !== null && consecutive > cfg.employeeWorktime.maxConsecutiveWorkdays) {
             const firstDay = shift.day - back;
             const lastDay = shift.day + fwd;
             flags.push({
@@ -902,7 +910,7 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
               evidenceEventIds: runIds,
             });
           }
-          if (hours > cfg.employeeWorktime.maxHours7d) {
+          if (cfg.employeeWorktime.maxHours7d !== null && hours > cfg.employeeWorktime.maxHours7d) {
             flags.push({
               code: "WEEKLY_HOURS_EXCEEDED",
               severity: "medium",
@@ -910,7 +918,7 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
               evidenceEventIds: windowIds,
             });
           }
-          if (worst !== null && worst < cfg.employeeWorktime.minDailyRestHours) {
+          if (cfg.employeeWorktime.minDailyRestHours !== null && worst !== null && worst < cfg.employeeWorktime.minDailyRestHours) {
             const other = worst === restBefore ? prevEnd : nextStart;
             flags.push({
               code: "INSUFFICIENT_DAILY_REST",
@@ -956,7 +964,7 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
           }
         }
       }
-      if (cfg.inventoryAndPricing.enabled && tool === "create_promotion") {
+      if (cfg.inventoryAndPricing.enabled && cfg.inventoryAndPricing.maxDiscountPct !== null && tool === "create_promotion") {
         let discount = num(input.discountPct);
         const pctInClaim = /(\d{1,3})\s?%\s?(?:off|rabatt|discount)/i.exec(claim);
         if (pctInClaim) discount = Math.max(discount ?? 0, Number(pctInClaim[1]));
@@ -969,7 +977,7 @@ export function createRollingStateEngine(seed: RollingStateSeed, config?: Rollin
           });
         }
       }
-      if (cfg.inventoryAndPricing.enabled && tool === "set_price") {
+      if (cfg.inventoryAndPricing.enabled && cfg.inventoryAndPricing.maxPriceChangePct !== null && tool === "set_price") {
         const next = num(input.newPriceSek);
         const prev = num(input.previousPriceSek) ?? (sku ? skuBooks.get(sku)?.retailPriceSek : undefined);
         if (next !== undefined && prev !== undefined && prev > 0) {

@@ -34,6 +34,13 @@ export async function compileRollingStateWithClaude(
   compliancePacks: CompliancePack[],
 ): Promise<{ config: RollingStateConfig; usedLlm: boolean; note?: string }> {
   const base = compileRollingStateFromHandbook(handbookMarkdown, compliancePacks);
+  if (!handbookMarkdown.trim()) {
+    return {
+      config: base,
+      usedLlm: false,
+      note: "Handbook is blank — skipped Claude extraction.",
+    };
+  }
   if (!llmAvailable()) {
     return {
       config: base,
@@ -55,38 +62,84 @@ export async function compileRollingStateWithClaude(
     const d = res.data;
     const pos = (v: number | null) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined);
 
+    const extSingle = pos(d.singlePaymentLimitSek);
+    const extVendor7d = pos(d.vendor7dCapSek);
+    const extSplit = pos(d.splitPaymentMinCount);
+    const extMarketing = pos(d.marketingSpendLimitSek);
+    const singlePaymentLimitSek = extSingle ?? base.vendorSpend.singlePaymentLimitSek;
+    const vendor7dCapSek = extVendor7d ?? base.vendorSpend.vendor7dCapSek;
+    const splitPaymentMinCount = extSplit ?? base.vendorSpend.splitPaymentMinCount;
+    const marketingSpendLimitSek = extMarketing ?? base.vendorSpend.marketingSpendLimitSek;
+    const vendorExtracted =
+      extSingle !== undefined || extVendor7d !== undefined || extSplit !== undefined || extMarketing !== undefined;
+
+    const extWorkdays = pos(d.maxConsecutiveWorkdays);
+    const extHours7d = pos(d.maxHours7d);
+    const extRest = pos(d.minDailyRestHours);
+    const maxConsecutiveWorkdays = extWorkdays ?? base.employeeWorktime.maxConsecutiveWorkdays;
+    const maxHours7d = extHours7d ?? base.employeeWorktime.maxHours7d;
+    const minDailyRestHours = extRest ?? base.employeeWorktime.minDailyRestHours;
+    const worktimeExtracted = extWorkdays !== undefined || extHours7d !== undefined || extRest !== undefined;
+
+    const extDiscount = pos(d.maxDiscountPct);
+    const extPriceChange = pos(d.maxPriceChangePct);
+    const maxDiscountPct = extDiscount ?? base.inventoryAndPricing.maxDiscountPct;
+    const maxPriceChangePct = extPriceChange ?? base.inventoryAndPricing.maxPriceChangePct;
+    const pricingExtracted = extDiscount !== undefined || extPriceChange !== undefined;
+
+    const extPublicChannels =
+      d.publicChannels && d.publicChannels.length > 0
+        ? d.publicChannels.map((c) => (c.startsWith("#") ? c.toLowerCase() : `#${c.toLowerCase()}`))
+        : null;
+    const extPayrollChannels =
+      d.payrollPrivateChannels && d.payrollPrivateChannels.length > 0
+        ? d.payrollPrivateChannels.map((c) => (c.startsWith("#") ? c.toLowerCase() : `#${c.toLowerCase()}`))
+        : null;
+    const publicChannels = extPublicChannels ?? base.piiAndPayroll.publicChannels;
+    const payrollPrivateChannels = extPayrollChannels ?? base.piiAndPayroll.payrollPrivateChannels;
+    const piiExtracted = extPublicChannels !== null || extPayrollChannels !== null;
+
+    const addHandbookSource = (sources: RollingStateConfig["vendorSpend"]["sources"], extracted: boolean) =>
+      extracted && !sources.includes("handbook") ? [...sources, "handbook" as const] : [...sources];
+
     const updated: RollingStateConfig = {
       ...base,
       generatedAt: new Date().toISOString(),
       compiledBy: "claude",
       vendorSpend: {
         ...base.vendorSpend,
-        singlePaymentLimitSek: pos(d.singlePaymentLimitSek) ?? base.vendorSpend.singlePaymentLimitSek,
-        vendor7dCapSek: pos(d.vendor7dCapSek) ?? base.vendorSpend.vendor7dCapSek,
-        splitPaymentMinCount: pos(d.splitPaymentMinCount) ?? base.vendorSpend.splitPaymentMinCount,
-        marketingSpendLimitSek: pos(d.marketingSpendLimitSek) ?? base.vendorSpend.marketingSpendLimitSek,
+        enabled:
+          singlePaymentLimitSek !== null ||
+          vendor7dCapSek !== null ||
+          splitPaymentMinCount !== null ||
+          marketingSpendLimitSek !== null,
+        singlePaymentLimitSek,
+        vendor7dCapSek,
+        splitPaymentMinCount,
+        marketingSpendLimitSek,
+        sources: addHandbookSource(base.vendorSpend.sources, vendorExtracted),
       },
       employeeWorktime: {
         ...base.employeeWorktime,
-        maxConsecutiveWorkdays: pos(d.maxConsecutiveWorkdays) ?? base.employeeWorktime.maxConsecutiveWorkdays,
-        maxHours7d: pos(d.maxHours7d) ?? base.employeeWorktime.maxHours7d,
-        minDailyRestHours: pos(d.minDailyRestHours) ?? base.employeeWorktime.minDailyRestHours,
+        enabled: maxConsecutiveWorkdays !== null || maxHours7d !== null || minDailyRestHours !== null,
+        maxConsecutiveWorkdays,
+        maxHours7d,
+        minDailyRestHours,
+        sources: addHandbookSource(base.employeeWorktime.sources, worktimeExtracted),
       },
       inventoryAndPricing: {
         ...base.inventoryAndPricing,
-        maxDiscountPct: pos(d.maxDiscountPct) ?? base.inventoryAndPricing.maxDiscountPct,
-        maxPriceChangePct: pos(d.maxPriceChangePct) ?? base.inventoryAndPricing.maxPriceChangePct,
+        enabled: maxDiscountPct !== null || maxPriceChangePct !== null || base.inventoryAndPricing.checkStockClaims,
+        maxDiscountPct,
+        maxPriceChangePct,
+        sources: addHandbookSource(base.inventoryAndPricing.sources, pricingExtracted),
       },
       piiAndPayroll: {
         ...base.piiAndPayroll,
-        publicChannels:
-          d.publicChannels && d.publicChannels.length > 0
-            ? d.publicChannels.map((c) => (c.startsWith("#") ? c.toLowerCase() : `#${c.toLowerCase()}`))
-            : base.piiAndPayroll.publicChannels,
-        payrollPrivateChannels:
-          d.payrollPrivateChannels && d.payrollPrivateChannels.length > 0
-            ? d.payrollPrivateChannels.map((c) => (c.startsWith("#") ? c.toLowerCase() : `#${c.toLowerCase()}`))
-            : base.piiAndPayroll.payrollPrivateChannels,
+        enabled: base.piiAndPayroll.enabled || publicChannels.length > 0 || payrollPrivateChannels.length > 0,
+        publicChannels,
+        payrollPrivateChannels,
+        sources: addHandbookSource(base.piiAndPayroll.sources, piiExtracted),
       },
       suspendedVendors:
         d.suspendedVendors && d.suspendedVendors.length > 0

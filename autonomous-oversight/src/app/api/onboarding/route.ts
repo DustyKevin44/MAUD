@@ -81,7 +81,7 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: 'action must be "compile", "apply", or "reset"' }, { status: 400 });
   }
 
-  const handbook = typeof body.handbookMarkdown === "string" && body.handbookMarkdown.trim() ? body.handbookMarkdown : loadActiveHandbook();
+  const handbook = typeof body.handbookMarkdown === "string" ? body.handbookMarkdown : loadActiveHandbook();
   const packs = parsePacks(body.compliancePacks);
   const useLlm = body.useLlm === true;
 

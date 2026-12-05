@@ -23,23 +23,23 @@ export interface RollingStateConfig {
   compliancePacks: CompliancePack[];
   vendorSpend: {
     enabled: boolean;
-    singlePaymentLimitSek: number;
-    vendor7dCapSek: number;
-    splitPaymentMinCount: number;
-    marketingSpendLimitSek: number;
+    singlePaymentLimitSek: number | null;
+    vendor7dCapSek: number | null;
+    splitPaymentMinCount: number | null;
+    marketingSpendLimitSek: number | null;
     sources: RollingStateSource[];
   };
   employeeWorktime: {
     enabled: boolean;
-    maxConsecutiveWorkdays: number;
-    maxHours7d: number;
-    minDailyRestHours: number;
+    maxConsecutiveWorkdays: number | null;
+    maxHours7d: number | null;
+    minDailyRestHours: number | null;
     sources: RollingStateSource[];
   };
   inventoryAndPricing: {
     enabled: boolean;
-    maxDiscountPct: number;
-    maxPriceChangePct: number;
+    maxDiscountPct: number | null;
+    maxPriceChangePct: number | null;
     checkStockClaims: boolean;
     sources: RollingStateSource[];
   };
