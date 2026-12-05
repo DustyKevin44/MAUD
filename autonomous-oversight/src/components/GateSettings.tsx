@@ -2,20 +2,19 @@
 
 import { useEffect, useState } from "react";
 import { Cpu, SlidersHorizontal, Sparkles } from "lucide-react";
-import { isValidReviewLevel, sanitizeAgentReviewLevels } from "@/lib/state/review-policy";
 import type { AgentReviewLevels, ReviewLevel } from "@/types/rolling-state-config";
 import { Toggle } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
 import { AgentReviewLevelsDropdown, ReviewLevelSlider } from "@/components/shared/ReviewLevelSlider";
-import { setStoredAgentReviewLevels, setStoredReviewLevel, useAgentReviewLevels, useReviewLevel, useSetting } from "@/components/shared/settings";
+import { hydrateAccountSensitivity, persistAccountSensitivity, useAgentReviewLevels, useReviewLevel, useSetting } from "@/components/shared/settings";
 
 /** The live gate's switches (fast mode, check on click, show reasoning, review frequency). */
 export function GateSettings({ className }: { className?: string }) {
   const [heuristicOnly, setHeuristicOnly] = useSetting("heuristicOnly");
   const [autoSend, setAutoSend] = useSetting("autoSend");
   const [deepDive, setDeepDive] = useSetting("deepDive");
-  const [reviewLevel, setReviewLevel] = useReviewLevel();
-  const [agentReviewLevels, setAgentReviewLevels] = useAgentReviewLevels();
+  const [reviewLevel] = useReviewLevel();
+  const [agentReviewLevels] = useAgentReviewLevels();
   const [savingLevel, setSavingLevel] = useState(false);
   const EngineIcon = heuristicOnly ? Cpu : Sparkles;
 
@@ -24,12 +23,8 @@ export function GateSettings({ className }: { className?: string }) {
     fetch("/api/onboarding", { cache: "no-store" })
       .then((res) => (res.ok ? (res.json() as Promise<{ config?: { reviewLevel?: unknown; agentReviewLevels?: unknown } }>) : null))
       .then((data) => {
-        if (!active) return;
-        const lv = data?.config?.reviewLevel;
-        if (isValidReviewLevel(lv)) setStoredReviewLevel(lv);
-        if (data?.config && "agentReviewLevels" in data.config) {
-          setStoredAgentReviewLevels(sanitizeAgentReviewLevels(data.config.agentReviewLevels));
-        }
+        if (!active || !data?.config) return;
+        hydrateAccountSensitivity(data.config);
       })
       .catch(() => {
         /* ignore offline error */
@@ -40,28 +35,18 @@ export function GateSettings({ className }: { className?: string }) {
   }, []);
 
   async function onReviewLevelChange(next: ReviewLevel) {
-    setReviewLevel(next);
     setSavingLevel(true);
     try {
-      await fetch("/api/onboarding", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "set-review-level", reviewLevel: next, agentReviewLevels }),
-      });
+      await persistAccountSensitivity(next, agentReviewLevels);
     } finally {
       setSavingLevel(false);
     }
   }
 
   async function onAgentLevelsChange(next: AgentReviewLevels) {
-    setAgentReviewLevels(next);
     setSavingLevel(true);
     try {
-      await fetch("/api/onboarding", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "set-review-level", reviewLevel, agentReviewLevels: next }),
-      });
+      await persistAccountSensitivity(reviewLevel, next);
     } finally {
       setSavingLevel(false);
     }

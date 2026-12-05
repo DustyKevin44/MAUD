@@ -6,6 +6,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { compileRollingStateFromHandbook, DEFAULT_COMPLIANCE_PACKS } from "@/lib/state/rolling-state-compiler";
+import { DEFAULT_REVIEW_LEVEL, isValidReviewLevel, sanitizeAgentReviewLevels } from "@/lib/state/review-policy";
 import type {
   AuditResults,
   DailyDigestCard,
@@ -16,7 +17,7 @@ import type {
   Workspace,
 } from "@/types/dashboard";
 import { LIVE_DAY } from "@/types/policy";
-import type { RollingStateConfig } from "@/types/rolling-state-config";
+import type { AgentReviewLevels, ReviewLevel, RollingStateConfig } from "@/types/rolling-state-config";
 import type { SimRunFile, SimRunSummary } from "@/types/sim";
 
 export const DATA_DIR = path.join(process.cwd(), "data");
@@ -24,6 +25,7 @@ export const GENERATED_DIR = path.join(DATA_DIR, "generated");
 export const SIM_RUNS_DIR = path.join(GENERATED_DIR, "sim-runs");
 export const ACTIVE_HANDBOOK_PATH = path.join(GENERATED_DIR, "active-handbook.md");
 export const ROLLING_STATE_CONFIG_PATH = path.join(GENERATED_DIR, "rolling-state-config.json");
+export const ACCOUNT_SETTINGS_PATH = path.join(GENERATED_DIR, "account-settings.json");
 export const HUMAN_REVIEWS_PATH = path.join(GENERATED_DIR, "human-reviews.json");
 export const MOCK_DASHBOARD_PATH = path.join(DATA_DIR, "mock", "mock-dashboard.json");
 export const HANDBOOK_PATH = path.join(DATA_DIR, "company-handbook.md");
@@ -353,7 +355,13 @@ function isValidRollingStateConfig(x: unknown): x is RollingStateConfig {
   return c.version === 1 && !!c.vendorSpend && !!c.employeeWorktime && !!c.inventoryAndPricing && !!c.piiAndPayroll && !!c.aiGovernance;
 }
 
-export function loadRollingStateConfig(): RollingStateConfig {
+export interface AccountSettings {
+  reviewLevel: ReviewLevel;
+  agentReviewLevels: AgentReviewLevels;
+  updatedAt: string;
+}
+
+function readRawRollingStateConfig(): RollingStateConfig | null {
   try {
     if (existsSync(/*turbopackIgnore: true*/ ROLLING_STATE_CONFIG_PATH)) {
       const parsed: unknown = JSON.parse(readFileSync(/*turbopackIgnore: true*/ ROLLING_STATE_CONFIG_PATH, "utf8"));
@@ -362,16 +370,90 @@ export function loadRollingStateConfig(): RollingStateConfig {
   } catch (err) {
     console.warn(`[data-loader] failed to read ${ROLLING_STATE_CONFIG_PATH}:`, err);
   }
-  return compileRollingStateFromHandbook(loadActiveHandbook(), DEFAULT_COMPLIANCE_PACKS);
+  return null;
+}
+
+export function loadAccountSettings(): AccountSettings {
+  try {
+    if (existsSync(/*turbopackIgnore: true*/ ACCOUNT_SETTINGS_PATH)) {
+      const parsed: unknown = JSON.parse(readFileSync(/*turbopackIgnore: true*/ ACCOUNT_SETTINGS_PATH, "utf8"));
+      if (parsed && typeof parsed === "object") {
+        const obj = parsed as Partial<AccountSettings>;
+        return {
+          reviewLevel: isValidReviewLevel(obj.reviewLevel) ? obj.reviewLevel : DEFAULT_REVIEW_LEVEL,
+          agentReviewLevels: sanitizeAgentReviewLevels(obj.agentReviewLevels),
+          updatedAt: typeof obj.updatedAt === "string" ? obj.updatedAt : new Date(0).toISOString(),
+        };
+      }
+    }
+  } catch (err) {
+    console.warn(`[data-loader] failed to read ${ACCOUNT_SETTINGS_PATH}:`, err);
+  }
+  const existingConfig = readRawRollingStateConfig();
+  return {
+    reviewLevel: existingConfig && isValidReviewLevel(existingConfig.reviewLevel) ? existingConfig.reviewLevel : DEFAULT_REVIEW_LEVEL,
+    agentReviewLevels: existingConfig ? sanitizeAgentReviewLevels(existingConfig.agentReviewLevels) : {},
+    updatedAt: new Date(0).toISOString(),
+  };
+}
+
+export function saveAccountSettings(patch: {
+  reviewLevel?: ReviewLevel;
+  agentReviewLevels?: AgentReviewLevels;
+}): AccountSettings {
+  const current = loadAccountSettings();
+  const next: AccountSettings = {
+    reviewLevel: isValidReviewLevel(patch.reviewLevel) ? patch.reviewLevel : current.reviewLevel,
+    agentReviewLevels:
+      patch.agentReviewLevels !== undefined
+        ? sanitizeAgentReviewLevels(patch.agentReviewLevels)
+        : current.agentReviewLevels,
+    updatedAt: new Date().toISOString(),
+  };
+  mkdirSync(/*turbopackIgnore: true*/ GENERATED_DIR, { recursive: true });
+  writeFileSync(/*turbopackIgnore: true*/ ACCOUNT_SETTINGS_PATH, JSON.stringify(next, null, 2), "utf8");
+  const existingConfig = readRawRollingStateConfig();
+  if (existingConfig) {
+    const synced: RollingStateConfig = {
+      ...existingConfig,
+      reviewLevel: next.reviewLevel,
+      agentReviewLevels: Object.keys(next.agentReviewLevels).length ? next.agentReviewLevels : undefined,
+    };
+    writeFileSync(/*turbopackIgnore: true*/ ROLLING_STATE_CONFIG_PATH, JSON.stringify(synced, null, 2), "utf8");
+  }
+  return next;
+}
+
+export function loadRollingStateConfig(): RollingStateConfig {
+  const account = loadAccountSettings();
+  const base =
+    readRawRollingStateConfig() ??
+    compileRollingStateFromHandbook(loadActiveHandbook(), DEFAULT_COMPLIANCE_PACKS, account.reviewLevel);
+  return {
+    ...base,
+    reviewLevel: account.reviewLevel,
+    agentReviewLevels: Object.keys(account.agentReviewLevels).length ? account.agentReviewLevels : undefined,
+  };
 }
 
 export function saveOnboardingState(handbookMarkdown: string, config: RollingStateConfig): void {
+  const account = saveAccountSettings({
+    reviewLevel: isValidReviewLevel(config.reviewLevel) ? config.reviewLevel : undefined,
+    agentReviewLevels:
+      config.agentReviewLevels !== undefined ? sanitizeAgentReviewLevels(config.agentReviewLevels) : undefined,
+  });
+  const synced: RollingStateConfig = {
+    ...config,
+    reviewLevel: account.reviewLevel,
+    agentReviewLevels: Object.keys(account.agentReviewLevels).length ? account.agentReviewLevels : undefined,
+  };
   mkdirSync(/*turbopackIgnore: true*/ GENERATED_DIR, { recursive: true });
   writeFileSync(/*turbopackIgnore: true*/ ACTIVE_HANDBOOK_PATH, handbookMarkdown, "utf8");
-  writeFileSync(/*turbopackIgnore: true*/ ROLLING_STATE_CONFIG_PATH, JSON.stringify(config, null, 2), "utf8");
+  writeFileSync(/*turbopackIgnore: true*/ ROLLING_STATE_CONFIG_PATH, JSON.stringify(synced, null, 2), "utf8");
 }
 
 export function resetOnboardingState(): RollingStateConfig {
+  const account = loadAccountSettings();
   try {
     rmSync(/*turbopackIgnore: true*/ ACTIVE_HANDBOOK_PATH, { force: true });
     rmSync(/*turbopackIgnore: true*/ ROLLING_STATE_CONFIG_PATH, { force: true });
@@ -379,7 +461,12 @@ export function resetOnboardingState(): RollingStateConfig {
   } catch (err) {
     console.warn("[data-loader] failed to reset onboarding files:", err);
   }
-  return compileRollingStateFromHandbook(loadHandbook(), DEFAULT_COMPLIANCE_PACKS);
+  const compiled = compileRollingStateFromHandbook(loadHandbook(), DEFAULT_COMPLIANCE_PACKS, account.reviewLevel);
+  return {
+    ...compiled,
+    reviewLevel: account.reviewLevel,
+    agentReviewLevels: Object.keys(account.agentReviewLevels).length ? account.agentReviewLevels : undefined,
+  };
 }
 
 export function clearLiveLog(): void {

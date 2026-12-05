@@ -107,10 +107,7 @@ export function TechnicalView({ initialHandbook }: { initialHandbook: string }) 
         )}
         {panel(
           "connect",
-          <div className="flex flex-col gap-5">
-            <GateSettings />
-            <ConnectAgentWizard initialHandbook={initialHandbook} companyName={data?.workspace.meta.companyName} onApplied={refresh} />
-          </div>,
+          <ConnectAgentWizard initialHandbook={initialHandbook} companyName={data?.workspace.meta.companyName} onApplied={refresh} />,
         )}
       </div>
     </div>

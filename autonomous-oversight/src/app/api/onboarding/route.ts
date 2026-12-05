@@ -9,14 +9,16 @@ import { resetSingleAuditorPromptCache } from "@/lib/auditors/fast-path/single-a
 import {
   clearLiveLog,
   hasCustomOnboarding,
+  loadAccountSettings,
   loadActiveHandbook,
   loadHandbook,
   loadRollingStateConfig,
   resetOnboardingState,
+  saveAccountSettings,
   saveOnboardingState,
 } from "@/lib/data-loader";
 import { getLiveStateEngine, resetLiveStateEngine } from "@/lib/state/rolling-state";
-import { DEFAULT_REVIEW_LEVEL, isValidReviewLevel, sanitizeAgentReviewLevels } from "@/lib/state/review-policy";
+import { isValidReviewLevel, sanitizeAgentReviewLevels } from "@/lib/state/review-policy";
 import {
   compileRollingStateFromHandbook,
   DEFAULT_COMPLIANCE_PACKS,
@@ -39,8 +41,11 @@ function isValidConfig(x: unknown): x is RollingStateConfig {
 
 export async function GET(): Promise<Response> {
   await connection();
+  const account = loadAccountSettings();
   return Response.json({
     config: loadRollingStateConfig(),
+    reviewLevel: account.reviewLevel,
+    agentReviewLevels: account.agentReviewLevels,
     handbook: loadActiveHandbook(),
     defaultHandbook: loadHandbook(),
     isCustom: hasCustomOnboarding(),
@@ -85,27 +90,17 @@ export async function POST(request: Request): Promise<Response> {
     if (body.reviewLevel === undefined && body.agentReviewLevels === undefined) {
       return Response.json({ error: "reviewLevel or agentReviewLevels is required" }, { status: 400 });
     }
-    const current = loadRollingStateConfig();
-    const handbook = loadActiveHandbook();
-    const nextReviewLevel = isValidReviewLevel(body.reviewLevel)
-      ? body.reviewLevel
-      : (current.reviewLevel ?? DEFAULT_REVIEW_LEVEL);
-    const nextAgentLevels =
-      body.agentReviewLevels !== undefined
-        ? sanitizeAgentReviewLevels(body.agentReviewLevels)
-        : (current.agentReviewLevels ?? {});
-    const updated: RollingStateConfig = {
-      ...current,
-      reviewLevel: nextReviewLevel,
-      agentReviewLevels: nextAgentLevels,
-      generatedAt: new Date().toISOString(),
-    };
-    saveOnboardingState(handbook, updated);
+    const account = saveAccountSettings({
+      reviewLevel: isValidReviewLevel(body.reviewLevel) ? body.reviewLevel : undefined,
+      agentReviewLevels:
+        body.agentReviewLevels !== undefined ? sanitizeAgentReviewLevels(body.agentReviewLevels) : undefined,
+    });
+    const config = loadRollingStateConfig();
     resetLiveStateEngine();
     return Response.json({
-      config: updated,
-      reviewLevel: nextReviewLevel,
-      agentReviewLevels: nextAgentLevels,
+      config,
+      reviewLevel: account.reviewLevel,
+      agentReviewLevels: account.agentReviewLevels,
       rollingStateSize: getLiveStateEngine().size(),
     });
   }
@@ -116,14 +111,10 @@ export async function POST(request: Request): Promise<Response> {
 
   const handbook = typeof body.handbookMarkdown === "string" ? body.handbookMarkdown : loadActiveHandbook();
   const packs = parsePacks();
-  const currentCfg = loadRollingStateConfig();
-  const reviewLevel = isValidReviewLevel(body.reviewLevel)
-    ? body.reviewLevel
-    : (currentCfg.reviewLevel ?? DEFAULT_REVIEW_LEVEL);
+  const account = loadAccountSettings();
+  const reviewLevel = isValidReviewLevel(body.reviewLevel) ? body.reviewLevel : account.reviewLevel;
   const agentReviewLevels =
-    body.agentReviewLevels !== undefined
-      ? sanitizeAgentReviewLevels(body.agentReviewLevels)
-      : (currentCfg.agentReviewLevels ?? {});
+    body.agentReviewLevels !== undefined ? sanitizeAgentReviewLevels(body.agentReviewLevels) : account.agentReviewLevels;
   const useLlm = body.useLlm === true;
 
   const compiled = useLlm

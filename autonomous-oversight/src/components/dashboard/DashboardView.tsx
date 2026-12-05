@@ -12,6 +12,7 @@ import { Tabs, type TabItem } from "@/components/ui/Tabs";
 import { fmtInt, shortDate } from "@/components/shared/format";
 import { useDashboardData } from "@/components/shared/DashboardDataProvider";
 import { AlertDetail } from "@/components/oversight/AlertDetail";
+import { GateSettings } from "@/components/GateSettings";
 import { DayStrip } from "@/components/oversight/DayStrip";
 import { DigestPanel } from "@/components/oversight/DigestPanel";
 import { useLiveChecks } from "@/components/oversight/live-checks";
@@ -193,6 +194,7 @@ export function DashboardView() {
                 <ArrowRight aria-hidden className="size-4 shrink-0 text-accent transition-transform group-hover:translate-x-0.5" />
               </Link>
             ) : null}
+            <GateSettings />
             <div className="grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
               <OutcomeCard outcomes={outcomes} agents={agents.length} days={verdict.days} />
               <ReviewSummary alerts={alerts} onOpen={openReview} />

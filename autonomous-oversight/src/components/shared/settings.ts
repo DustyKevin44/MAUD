@@ -154,6 +154,52 @@ export function setStoredAgentReviewLevels(next: AgentReviewLevels): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(AGENT_LEVELS_EVENT));
 }
 
+let lastLocalSensitivityWriteMs = 0;
+
+/**
+ * Apply server-side account sensitivity settings to client stores unless the user
+ * just changed them locally within the last 3 seconds (guards against in-flight GET races).
+ */
+export function hydrateAccountSensitivity(config?: {
+  reviewLevel?: unknown;
+  agentReviewLevels?: unknown;
+}): void {
+  if (Date.now() - lastLocalSensitivityWriteMs < 3000) return;
+  if (isValidReviewLevel(config?.reviewLevel)) {
+    setStoredReviewLevel(config.reviewLevel);
+  }
+  if (config && "agentReviewLevels" in config) {
+    setStoredAgentReviewLevels(sanitizeAgentReviewLevels(config.agentReviewLevels));
+  }
+}
+
+/**
+ * Update client stores immediately and persist global + per-agent sensitivity
+ * at the account level with `keepalive: true` so fast navigation doesn't drop it.
+ */
+export async function persistAccountSensitivity(
+  reviewLevel: ReviewLevel,
+  agentReviewLevels: AgentReviewLevels,
+): Promise<void> {
+  lastLocalSensitivityWriteMs = Date.now();
+  setStoredReviewLevel(reviewLevel);
+  setStoredAgentReviewLevels(agentReviewLevels);
+  try {
+    await fetch("/api/onboarding", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      keepalive: true,
+      body: JSON.stringify({
+        action: "set-review-level",
+        reviewLevel,
+        agentReviewLevels,
+      }),
+    });
+  } catch {
+    /* keep optimistic client state if offline */
+  }
+}
+
 export function useAgentReviewLevels(): [AgentReviewLevels, (next: AgentReviewLevels) => void] {
   const value = useSyncExternalStore(
     subscribeAgentReviewLevels,

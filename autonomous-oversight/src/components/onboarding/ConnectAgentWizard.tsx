@@ -22,7 +22,6 @@ import {
   Terminal,
 } from "lucide-react";
 import { PRESETS } from "@/lib/presets";
-import { DEFAULT_REVIEW_LEVEL, isValidReviewLevel, sanitizeAgentReviewLevels } from "@/lib/state/review-policy";
 import { compileRollingStateFromHandbook, DEFAULT_COMPLIANCE_PACKS } from "@/lib/state/rolling-state-compiler";
 import type { CompliancePack, OnboardingConfig } from "@/types/dashboard";
 import type {
@@ -31,7 +30,7 @@ import type {
   ClaudeCodeManagedSettings,
 } from "@/types/hook-protocol";
 import { MANAGED_SETTINGS_PATHS } from "@/types/hook-protocol";
-import type { AgentReviewLevels, ReviewLevel, RollingStateConfig, RollingStateSource } from "@/types/rolling-state-config";
+import type { RollingStateConfig, RollingStateSource } from "@/types/rolling-state-config";
 import { FAST_AUDITOR_LABELS } from "@/types/verdict";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -40,7 +39,7 @@ import { CodeBlock, CopyButton } from "@/components/ui/CodeBlock";
 import { cn } from "@/components/ui/cn";
 import { prettyJson, shellQuote } from "@/components/shared/format";
 import { AgentReviewLevelsDropdown, ReviewLevelSlider } from "@/components/shared/ReviewLevelSlider";
-import { setStoredAgentReviewLevels, setStoredReviewLevel, useSetting } from "@/components/shared/settings";
+import { hydrateAccountSensitivity, persistAccountSensitivity, useAgentReviewLevels, useReviewLevel, useSetting } from "@/components/shared/settings";
 
 const GUARDRAILS: Array<{ id: string; label: string; detail: string; mode: string }> = [
   {
@@ -138,14 +137,12 @@ export function ConnectAgentWizard({
   const [baseUrlInput, setBaseUrlInput] = useState<string | null>(null);
   const [handbook, setHandbook] = useState(initialHandbook);
   const [packs, setPacks] = useState<CompliancePack[]>(DEFAULT_COMPLIANCE_PACKS);
-  const [reviewLevel, setReviewLevel] = useState<ReviewLevel>(DEFAULT_REVIEW_LEVEL);
-  const [agentReviewLevels, setAgentReviewLevels] = useState<AgentReviewLevels>({});
+  const [reviewLevel] = useReviewLevel();
+  const [agentReviewLevels] = useAgentReviewLevels();
   const [claudeDraftConfig, setClaudeDraftConfig] = useState<RollingStateConfig | null>(null);
   const [appliedState, setAppliedState] = useState<{
     handbook: string;
     packsKey: string;
-    reviewLevel: ReviewLevel;
-    agentLevelsKey: string;
     isCustom: boolean;
   } | null>(null);
   const [rollingStateSize, setRollingStateSize] = useState<number | null>(null);
@@ -169,18 +166,11 @@ export function ConnectAgentWizard({
         if (!active || !data?.config) return;
         setHandbook(data.handbook);
         setPacks([...DEFAULT_COMPLIANCE_PACKS]);
-        const lv = isValidReviewLevel(data.config.reviewLevel) ? data.config.reviewLevel : DEFAULT_REVIEW_LEVEL;
-        const agentLv = sanitizeAgentReviewLevels(data.config.agentReviewLevels);
-        setReviewLevel(lv);
-        setStoredReviewLevel(lv);
-        setAgentReviewLevels(agentLv);
-        setStoredAgentReviewLevels(agentLv);
+        hydrateAccountSensitivity(data.config);
         if (data.config.compiledBy === "claude") setClaudeDraftConfig(data.config);
         setAppliedState({
           handbook: data.handbook,
           packsKey: [...DEFAULT_COMPLIANCE_PACKS].sort().join(","),
-          reviewLevel: lv,
-          agentLevelsKey: JSON.stringify(agentLv),
           isCustom: data.isCustom,
         });
         if (typeof data.rollingStateSize === "number") setRollingStateSize(data.rollingStateSize);
@@ -197,13 +187,10 @@ export function ConnectAgentWizard({
   const liveCompiled = useMemo(() => compileRollingStateFromHandbook(handbook, packs, reviewLevel), [handbook, packs, reviewLevel]);
   const activeConfig = claudeDraftConfig ?? liveCompiled;
   const packsKey = [...packs].sort().join(",");
-  const agentLevelsKey = JSON.stringify(sanitizeAgentReviewLevels(agentReviewLevels));
   const hasUnsavedChanges =
     appliedState !== null &&
     (appliedState.handbook !== handbook ||
       appliedState.packsKey !== packsKey ||
-      appliedState.reviewLevel !== reviewLevel ||
-      appliedState.agentLevelsKey !== agentLevelsKey ||
       claudeDraftConfig !== null);
 
   const baseUrl = (baseUrlInput ?? origin).trim().replace(/\/+$/, "") || FALLBACK_ORIGIN;
@@ -331,19 +318,12 @@ export function ConnectAgentWizard({
       if (action === "reset") {
         setHandbook(body.handbook);
         setPacks([...DEFAULT_COMPLIANCE_PACKS]);
-        const resetLv = isValidReviewLevel(body.config.reviewLevel) ? body.config.reviewLevel : DEFAULT_REVIEW_LEVEL;
-        const resetAgentLv = sanitizeAgentReviewLevels(body.config.agentReviewLevels);
-        setReviewLevel(resetLv);
-        setStoredReviewLevel(resetLv);
-        setAgentReviewLevels(resetAgentLv);
-        setStoredAgentReviewLevels(resetAgentLv);
+        hydrateAccountSensitivity(body.config);
         setClaudeDraftConfig(null);
         setFreshMode(false);
         setAppliedState({
           handbook: body.handbook,
           packsKey: [...DEFAULT_COMPLIANCE_PACKS].sort().join(","),
-          reviewLevel: resetLv,
-          agentLevelsKey: JSON.stringify(resetAgentLv),
           isCustom: false,
         });
         setStatusNote("Reset to default handbook, regulatory packs, and 3-day demo rolling state.");
@@ -355,17 +335,10 @@ export function ConnectAgentWizard({
         );
       } else {
         const cleared = opts.clearRollingState === true;
-        const appliedLv = isValidReviewLevel(body.config.reviewLevel) ? body.config.reviewLevel : reviewLevel;
-        const appliedAgentLv = sanitizeAgentReviewLevels(body.config.agentReviewLevels);
-        setStoredReviewLevel(appliedLv);
-        setAgentReviewLevels(appliedAgentLv);
-        setStoredAgentReviewLevels(appliedAgentLv);
         setFreshMode(cleared);
         setAppliedState({
           handbook,
           packsKey: [...body.config.compliancePacks].sort().join(","),
-          reviewLevel: appliedLv,
-          agentLevelsKey: JSON.stringify(appliedAgentLv),
           isCustom: true,
         });
         setStatusNote(
@@ -424,7 +397,7 @@ export function ConnectAgentWizard({
             <ReviewLevelSlider
               value={reviewLevel}
               onChange={(next) => {
-                setReviewLevel(next);
+                void persistAccountSensitivity(next, agentReviewLevels);
                 setStatusNote(null);
               }}
               compact
@@ -433,7 +406,7 @@ export function ConnectAgentWizard({
               defaultLevel={reviewLevel}
               value={agentReviewLevels}
               onChange={(next) => {
-                setAgentReviewLevels(next);
+                void persistAccountSensitivity(reviewLevel, next);
                 setStatusNote(null);
               }}
             />
