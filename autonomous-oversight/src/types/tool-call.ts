@@ -184,6 +184,8 @@ export interface ToolCallEvent {
   /** One-line human-readable description of the action. */
   summary: string;
   source: EventSource;
+  /** Claude Code's tool_use_id (live hook calls only). Links PreToolUse, PostToolUse and PostToolUseFailure. */
+  toolUseId?: string;
   /** What happened to the call (set after gating / execution). */
   outcome?: "executed" | "blocked" | "escalated";
 }

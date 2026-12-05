@@ -174,8 +174,11 @@ export interface HumanReviewRecord {
 
 export interface LiveLogEntry {
   receivedAt: string;
-  kind: "pre-tool-use-decision" | "post-tool-use";
+  /** "post-tool-use-failure": the tool failed, so the call never counts in the rolling state. */
+  kind: "pre-tool-use-decision" | "post-tool-use" | "post-tool-use-failure";
   event: ToolCallEvent;
+  /** Error text reported for a failed tool call (post-tool-use-failure only). */
+  error?: string;
   decision?: GateDecisionKind;
   totalLatencyMs?: number;
   blockingAuditors?: FastAuditorId[];

@@ -1,5 +1,7 @@
 /**
  * Claude Code PostToolUse HTTP hook — records what actually executed. Owner: fast-gate-engineer.
+ * Failed calls (error responses, or a PostToolUseFailure for the same tool_use_id) are logged as
+ * failures and never ingested into the rolling state.
  * Returns {} immediately; the live-log append and rolling-state ingest run after the response
  * (next/server `after`), so this endpoint never slows the agent down.
  */
@@ -7,19 +9,21 @@ import { after } from "next/server";
 import { appendLiveLog } from "@/lib/data-loader";
 import { payloadToToolCallEvent, resolveHookAgent } from "@/lib/auditors/fast-path/gate-orchestrator";
 import { getLiveStateEngine } from "@/lib/state/rolling-state";
+import { isKnownFailure, recordToolFailure, toolResponseError } from "@/lib/state/tool-failures";
 import type { ClaudeCodePostToolUsePayload, ClaudeCodePreToolUsePayload } from "@/types/hook-protocol";
-
-/** Tool responses that clearly report failure mean the call did not execute. */
-function toolFailed(resp: unknown): boolean {
-  if (!resp || typeof resp !== "object") return false;
-  const r = resp as { is_error?: unknown; success?: unknown; error?: unknown };
-  return r.is_error === true || r.success === false || (typeof r.error === "string" && r.error.length > 0);
-}
 
 function record(payload: ClaudeCodePostToolUsePayload, agentHint?: string): void {
   try {
-    if (typeof payload.tool_name !== "string" || toolFailed(payload.tool_response)) return;
+    if (typeof payload.tool_name !== "string") return;
     const call = payloadToToolCallEvent(payload as unknown as ClaudeCodePreToolUsePayload, "claude-code-hook", agentHint);
+    // Managed-settings hooks also fire after some failed calls; tool_response is then the error text.
+    const error = toolResponseError(payload.tool_response);
+    if (error !== undefined) {
+      recordToolFailure(call, error);
+      return;
+    }
+    // PostToolUseFailure already arrived for this call: it did not execute.
+    if (isKnownFailure(call.toolUseId)) return;
     const executed = { ...call, outcome: "executed" as const };
     appendLiveLog({ receivedAt: new Date().toISOString(), kind: "post-tool-use", event: executed });
     getLiveStateEngine().ingest(executed);

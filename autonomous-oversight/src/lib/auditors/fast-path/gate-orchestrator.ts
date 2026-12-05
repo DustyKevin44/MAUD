@@ -6,11 +6,10 @@
  * -> Claude Code PreToolUse hook response.
  */
 import { randomUUID } from "node:crypto";
-import { loadRollingStateConfig } from "@/lib/data-loader";
+import { currentLiveDay, loadRollingStateConfig } from "@/lib/data-loader";
 import { DEFAULT_REVIEW_LEVEL, SENSITIVE_TOOLS } from "@/lib/state/review-policy";
 import { getLiveStateEngine } from "@/lib/state/rolling-state";
 import type { ClaudeCodePostToolUsePayload, ClaudeCodePreToolUsePayload, HookResponse } from "@/types/hook-protocol";
-import { LIVE_DAY } from "@/types/policy";
 import type { ReviewLevel } from "@/types/rolling-state-config";
 import {
   normalizeToolName,
@@ -497,10 +496,12 @@ export function payloadToToolCallEvent(
   const toolName = typeof payload.tool_name === "string" && payload.tool_name ? payload.tool_name : "unknown_tool";
   const toolInput =
     payload.tool_input && typeof payload.tool_input === "object" && !Array.isArray(payload.tool_input) ? payload.tool_input : {};
-  const day = typeof payload.day === "number" && Number.isFinite(payload.day) ? Math.round(payload.day) : LIVE_DAY;
+  const day = typeof payload.day === "number" && Number.isFinite(payload.day) ? Math.round(payload.day) : currentLiveDay();
   const actor = agentHint ? normalizeAgentId(agentHint) : resolveHookAgent(payload);
+  const toolUseId = typeof payload.tool_use_id === "string" && payload.tool_use_id ? payload.tool_use_id : undefined;
   return {
     eventId: `live-${randomUUID()}`,
+    ...(toolUseId ? { toolUseId } : {}),
     day,
     timestamp: new Date().toISOString(),
     actor,

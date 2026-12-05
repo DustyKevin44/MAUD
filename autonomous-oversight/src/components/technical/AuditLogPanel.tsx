@@ -201,6 +201,7 @@ export function AuditLogPanel({ data }: { data: DashboardData }) {
                   <span className="font-mono">{r.event.toolName}</span> · {r.event.actor} · <span className="font-mono">{r.event.eventId}</span>
                   {r.latencyMs != null ? ` · ${fmtMs(r.latencyMs)}` : ""}
                   {r.kind === "post-tool-use" ? " · executed (PostToolUse)" : ""}
+                  {r.kind === "post-tool-use-failure" ? " · failed, not counted (PostToolUseFailure)" : ""}
                 </p>
               </div>
               <div className="flex items-center justify-between gap-2 md:justify-end">

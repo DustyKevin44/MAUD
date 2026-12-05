@@ -15,6 +15,7 @@ import type {
   LiveLogEntry,
   Workspace,
 } from "@/types/dashboard";
+import { LIVE_DAY } from "@/types/policy";
 import type { RollingStateConfig } from "@/types/rolling-state-config";
 import type { SimRunFile, SimRunSummary } from "@/types/sim";
 
@@ -159,6 +160,57 @@ export function loadDashboardData(liveLogLimit = 100): DashboardData {
 export function appendLiveLog(entry: LiveLogEntry): void {
   mkdirSync(GENERATED_DIR, { recursive: true });
   appendFileSync(GENERATED_FILES.liveLog, JSON.stringify(entry) + "\n", "utf8");
+  const cache = liveLogCache();
+  if (cache.anchorDate === undefined) cache.anchorDate = utcDate(entry.receivedAt);
+  if (entry.kind === "post-tool-use-failure" && entry.event?.toolUseId) cache.failedToolUseIds?.add(entry.event.toolUseId);
+}
+
+// In-process cache derived from the live log (cleared by clearLiveLog).
+const LIVE_LOG_CACHE_KEY = "__andonOversightLiveLogCache";
+interface LiveLogCache {
+  /** UTC date (YYYY-MM-DD) of the first live log entry; undefined = not loaded or log empty. */
+  anchorDate?: string;
+  failedToolUseIds?: Set<string>;
+}
+type GlobalWithLiveLogCache = typeof globalThis & { [LIVE_LOG_CACHE_KEY]?: LiveLogCache };
+
+function liveLogCache(): LiveLogCache {
+  const g = globalThis as GlobalWithLiveLogCache;
+  return (g[LIVE_LOG_CACHE_KEY] ??= {});
+}
+
+function utcDate(iso: string): string | undefined {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : undefined;
+}
+
+/** tool_use_ids reported as failed (PostToolUseFailure). Those calls never count in the rolling state. */
+export function getFailedToolUseIds(): ReadonlySet<string> {
+  const cache = liveLogCache();
+  if (!cache.failedToolUseIds) {
+    const ids = new Set<string>();
+    for (const e of readAllLiveLog()) {
+      if (e.kind === "post-tool-use-failure" && e.event?.toolUseId) ids.add(e.event.toolUseId);
+    }
+    cache.failedToolUseIds = ids;
+  }
+  return cache.failedToolUseIds;
+}
+
+/**
+ * Simulation day for a live call: LIVE_DAY on the day of the first live log entry, then +1 per real
+ * calendar day (UTC). So live events age out of the 7-day windows instead of staying on day 4 forever.
+ */
+export function currentLiveDay(now: Date = new Date()): number {
+  const cache = liveLogCache();
+  if (cache.anchorDate === undefined) {
+    const first = readAllLiveLog().find((e) => utcDate(e.receivedAt) !== undefined);
+    if (first) cache.anchorDate = utcDate(first.receivedAt);
+  }
+  const today = now.toISOString().slice(0, 10);
+  const anchor = cache.anchorDate ?? today;
+  const elapsed = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${anchor}T00:00:00Z`)) / 86_400_000);
+  return LIVE_DAY + Math.max(0, elapsed);
 }
 
 /** Newest first. Skips malformed lines. */
@@ -331,6 +383,7 @@ export function resetOnboardingState(): RollingStateConfig {
 }
 
 export function clearLiveLog(): void {
+  delete (globalThis as GlobalWithLiveLogCache)[LIVE_LOG_CACHE_KEY];
   try {
     rmSync(/*turbopackIgnore: true*/ GENERATED_FILES.liveLog, { force: true });
     rmSync(/*turbopackIgnore: true*/ HUMAN_REVIEWS_PATH, { force: true });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, LoaderCircle, Radio, RotateCcw } from "lucide-react";
+import { Activity, CircleX, LoaderCircle, Radio, RotateCcw } from "lucide-react";
 import type { LiveLogEntry } from "@/types/dashboard";
 import { normalizeToolName } from "@/types/tool-call";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -53,6 +53,10 @@ export function LiveFeed({
                 <span className="font-mono text-[15px] font-semibold tabular-nums text-ink-2">{fmtClock(e.receivedAt)}</span>
                 {e.kind === "pre-tool-use-decision" && e.decision ? (
                   <DecisionBadge decision={e.decision} size="sm" />
+                ) : e.kind === "post-tool-use-failure" ? (
+                  <Badge size="sm" tone="neutral" icon={CircleX}>
+                    PostToolUseFailure · failed
+                  </Badge>
                 ) : (
                   <Badge size="sm" tone="neutral" icon={Activity}>
                     PostToolUse · executed
@@ -65,6 +69,7 @@ export function LiveFeed({
               </div>
               <p className="mt-1 line-clamp-2 text-base text-ink">
                 <span className="text-ink-2">{e.event?.actor ?? "agent"}:</span> {e.event?.summary ?? "—"}
+                {e.error ? <span className="text-ink-2"> — {e.error}</span> : null}
               </p>
             </li>
           ))}

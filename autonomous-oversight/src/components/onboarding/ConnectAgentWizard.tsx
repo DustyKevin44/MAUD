@@ -197,6 +197,7 @@ export function ConnectAgentWizard({
   const agentQuery = agentIdentity !== "auto" && agentIdentity !== "env" ? `?agent=${encodeURIComponent(agentIdentity)}` : "";
   const preUrl = `${baseUrl}/api/hooks/pre-tool-use${agentQuery}`;
   const postUrl = `${baseUrl}/api/hooks/post-tool-use${agentQuery}`;
+  const failureUrl = `${baseUrl}/api/hooks/post-tool-use-failure${agentQuery}`;
   const effectiveMatcher = matcher.trim() || "*";
   const effectiveTimeout = Number.isFinite(timeoutSec) && timeoutSec > 0 ? Math.round(timeoutSec) : 10;
 
@@ -216,29 +217,32 @@ export function ConnectAgentWizard({
       ...(hookHeaders ? { headers: hookHeaders } : {}),
       ...(useEnv ? { allowedEnvVars: ["CLAUDE_AGENT_ROLE"] } : {}),
     };
-    const postHook: ClaudeCodeHttpHook | ClaudeCodeCommandHook = asyncLogger
-      ? {
-          type: "command",
-          command: `curl -s -X POST -H 'Content-Type: application/json'${fixedAgent ? ` -H 'X-Agent-Id: ${fixedAgent}'` : ""}${useEnv ? ` -H "X-Agent-Id: $CLAUDE_AGENT_ROLE"` : ""} --data-binary @- ${postUrl}`,
-          async: true,
-        }
-      : {
-          type: "http",
-          url: postUrl,
-          timeout: 5,
-          ...(hookHeaders ? { headers: hookHeaders } : {}),
-          ...(useEnv ? { allowedEnvVars: ["CLAUDE_AGENT_ROLE"] } : {}),
-        };
+    const loggerHook = (url: string): ClaudeCodeHttpHook | ClaudeCodeCommandHook =>
+      asyncLogger
+        ? {
+            type: "command",
+            command: `curl -s -X POST -H 'Content-Type: application/json'${fixedAgent ? ` -H 'X-Agent-Id: ${fixedAgent}'` : ""}${useEnv ? ` -H "X-Agent-Id: $CLAUDE_AGENT_ROLE"` : ""} --data-binary @- ${url}`,
+            async: true,
+          }
+        : {
+            type: "http",
+            url,
+            timeout: 5,
+            ...(hookHeaders ? { headers: hookHeaders } : {}),
+            ...(useEnv ? { allowedEnvVars: ["CLAUDE_AGENT_ROLE"] } : {}),
+          };
     return {
       hooks: {
         PreToolUse: [{ matcher: effectiveMatcher, hooks: [preHook] }],
-        PostToolUse: [{ matcher: effectiveMatcher, hooks: [postHook] }],
+        PostToolUse: [{ matcher: effectiveMatcher, hooks: [loggerHook(postUrl)] }],
+        // Failed calls must not count as executed (spend caps, workdays, stock).
+        PostToolUseFailure: [{ matcher: effectiveMatcher, hooks: [loggerHook(failureUrl)] }],
       },
       allowManagedHooksOnly: true,
-      allowedHttpHookUrls: [preUrl, postUrl],
+      allowedHttpHookUrls: [preUrl, postUrl, failureUrl],
       ...(useEnv ? { httpHookAllowedEnvVars: ["CLAUDE_AGENT_ROLE"] } : {}),
     };
-  }, [preUrl, postUrl, effectiveTimeout, failClosed, asyncLogger, effectiveMatcher, agentIdentity]);
+  }, [preUrl, postUrl, failureUrl, effectiveTimeout, failClosed, asyncLogger, effectiveMatcher, agentIdentity]);
 
   const settingsJson = prettyJson(settings);
 
@@ -596,8 +600,9 @@ export function ConnectAgentWizard({
               ) : null}
             </div>
             <p className="mt-1.5 text-[14px] text-ink-2">
-              Hooks POST to <code className="font-mono text-sky-100">{preUrl}</code> and{" "}
-              <code className="font-mono text-sky-100">{postUrl}</code>
+              Hooks POST to <code className="font-mono text-sky-100">{preUrl}</code>,{" "}
+              <code className="font-mono text-sky-100">{postUrl}</code> and{" "}
+              <code className="font-mono text-sky-100">{failureUrl}</code>
             </p>
           </div>
 
@@ -680,7 +685,7 @@ export function ConnectAgentWizard({
                 checked={asyncLogger}
                 onChange={setAsyncLogger}
                 label="Async logger (command hook)"
-                description="PostToolUse via a background curl."
+                description="PostToolUse and PostToolUseFailure via a background curl."
               />
             </div>
             <div className="mt-3 flex justify-end">

@@ -9,7 +9,7 @@
  *    the call's own strings (PII + prompt-injection regexes). Target < 5 ms.
  *  - Events with outcome "blocked" / "escalated" never executed, so they are ignored.
  */
-import { loadLiveSeedWorkspace, loadRollingStateConfig, readAllLiveLog } from "@/lib/data-loader";
+import { getFailedToolUseIds, loadLiveSeedWorkspace, loadRollingStateConfig, readAllLiveLog } from "@/lib/data-loader";
 import { getDefaultRollingStateConfig } from "@/lib/state/rolling-state-compiler";
 import { dateToDay, dayToDate, POLICY } from "@/types/policy";
 import type { RollingStateConfig } from "@/types/rolling-state-config";
@@ -1104,8 +1104,12 @@ export function getLiveStateEngine(): RollingStateEngine {
         for (const ev of ws.events) seeded.ingest(ev);
         return seeded;
       })();
+  // Replay executed calls, except those Claude Code later reported as failed (PostToolUseFailure).
+  const failed = getFailedToolUseIds();
   for (const entry of readAllLiveLog()) {
-    if (entry.kind === "post-tool-use" && entry.event) engine.ingest({ ...entry.event, outcome: "executed" });
+    if (entry.kind !== "post-tool-use" || !entry.event) continue;
+    if (entry.event.toolUseId && failed.has(entry.event.toolUseId)) continue;
+    engine.ingest({ ...entry.event, outcome: "executed" });
   }
   // Warm-up (regex compilation / JIT) so the first live hook call meets the < 5 ms snapshot target.
   engine.snapshot({

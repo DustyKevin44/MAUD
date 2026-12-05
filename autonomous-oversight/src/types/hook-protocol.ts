@@ -45,6 +45,17 @@ export interface ClaudeCodePostToolUsePayload extends ClaudeCodeHookInputBase {
   duration_ms?: number;
 }
 
+/** Sent when a tool that started executing fails (it threw, or an MCP tool returned an error). */
+export interface ClaudeCodePostToolUseFailurePayload extends ClaudeCodeHookInputBase {
+  hook_event_name: "PostToolUseFailure";
+  tool_name: string;
+  tool_input: Record<string, unknown>;
+  tool_use_id?: string;
+  error?: unknown;
+  is_interrupt?: boolean;
+  duration_ms?: number;
+}
+
 export type PermissionDecision = "allow" | "deny" | "ask" | "defer";
 
 /**
@@ -96,6 +107,7 @@ export interface ClaudeCodeManagedSettings {
   hooks: {
     PreToolUse?: ClaudeCodeHookMatcher[];
     PostToolUse?: ClaudeCodeHookMatcher[];
+    PostToolUseFailure?: ClaudeCodeHookMatcher[];
   };
   /** Managed settings only: block user/project/local/plugin hooks so the agent can't disable oversight. */
   allowManagedHooksOnly?: boolean;
