@@ -638,7 +638,7 @@ function DeclinedColumn({
 type PlaySquareState =
   | { status: "idle" }
   | { status: "auditing"; index: number; total: number; actor: string }
-  | { status: "result"; index: number; total: number; actor: string; decision: GateDecisionKind }
+  | { status: "result"; index: number; total: number; actor: string; decision: GateDecisionKind; cooldownSec: number }
   | { status: "done"; total: number };
 
 const RESULT_SQUARE: Record<GateDecisionKind, { label: string; icon: LucideIcon; cls: string; ink: string }> = {
@@ -670,14 +670,14 @@ function AuditStatusSquare({ play }: { play: PlaySquareState }) {
       <div
         role="status"
         aria-live="polite"
-        className="flex h-[84px] w-40 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-sky-400/50 bg-sky-500/12 px-3 text-center shadow-[0_0_24px_-6px_rgba(56,189,248,0.4)] transition-all duration-200"
+        className="flex h-[84px] min-w-48 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-sky-400/50 bg-sky-500/12 px-3.5 text-center shadow-[0_0_24px_-6px_rgba(56,189,248,0.4)] transition-all duration-200"
       >
         <div className="flex items-center gap-1.5 text-[14px] font-bold text-sky-200">
           <LoaderCircle aria-hidden className="size-4 animate-spin text-sky-300" />
-          Auditing
+          <span>Auditing ({teamName(play.actor)})</span>
         </div>
         <div className="text-[11.5px] font-medium tabular-nums text-sky-100/80">
-          {teamName(play.actor)} · {play.index}/{play.total}
+          {play.index}/{play.total}
         </div>
       </div>
     );
@@ -690,14 +690,17 @@ function AuditStatusSquare({ play }: { play: PlaySquareState }) {
       <div
         role="status"
         aria-live="polite"
-        className={cn("flex h-[84px] w-40 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border px-3 text-center transition-all duration-200", r.cls)}
+        className={cn("flex h-[84px] min-w-48 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border px-3.5 text-center transition-all duration-200", r.cls)}
       >
         <div className={cn("flex items-center gap-1.5 text-[14px] font-bold", r.ink)}>
           <Icon aria-hidden className="size-4 shrink-0" />
-          {r.label}
+          <span>
+            {r.label} ({teamName(play.actor)})
+          </span>
         </div>
         <div className="text-[11.5px] font-medium tabular-nums text-ink-2">
-          {teamName(play.actor)} · {play.index}/{play.total}
+          {play.index}/{play.total}
+          {play.cooldownSec > 0 ? ` · Next in ${play.cooldownSec}s` : ""}
         </div>
       </div>
     );
@@ -707,7 +710,7 @@ function AuditStatusSquare({ play }: { play: PlaySquareState }) {
     <div
       role="status"
       aria-live="polite"
-      className="flex h-[84px] w-40 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-ok-line bg-ok-bg/60 px-3 text-center"
+      className="flex h-[84px] min-w-48 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-ok-line bg-ok-bg/60 px-3.5 text-center"
     >
       <div className="flex items-center gap-1.5 text-[14px] font-bold text-ok-ink">
         <ShieldCheck aria-hidden className="size-4 shrink-0" />
@@ -791,14 +794,32 @@ export function TeamOverview() {
 
           saveLiveDecision(decision);
           onDecision(decision);
-          setPlayState({
-            status: "result",
-            index: i + 1,
-            total: queue.length,
-            actor: decision.toolCall.actor || item.actor,
-            decision: decision.decision,
-          });
-          await sleep(520);
+          const resolvedActor = decision.toolCall.actor || item.actor;
+          const isLast = i === queue.length - 1;
+          if (isLast) {
+            setPlayState({
+              status: "result",
+              index: i + 1,
+              total: queue.length,
+              actor: resolvedActor,
+              decision: decision.decision,
+              cooldownSec: 0,
+            });
+            await sleep(1200);
+          } else {
+            for (let sec = 5; sec >= 1; sec--) {
+              if (!isAlive()) return;
+              setPlayState({
+                status: "result",
+                index: i + 1,
+                total: queue.length,
+                actor: resolvedActor,
+                decision: decision.decision,
+                cooldownSec: sec,
+              });
+              await sleep(1000);
+            }
+          }
         }
       } catch {
         if (!isAlive()) return;
