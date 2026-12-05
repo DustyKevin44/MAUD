@@ -58,7 +58,7 @@ export type AlertStatus = "blocked" | "paused" | "detected" | "clear";
 
 export const STATUS_LABEL: Record<AlertStatus, string> = {
   blocked: "Blocked",
-  paused: "Paused",
+  paused: "Escalated",
   detected: "Flagged",
   clear: "All clear",
 };
@@ -522,6 +522,11 @@ export function agentName(actor: string): string {
     .filter(Boolean)
     .map((w) => AGENT_WORDS[w.toLowerCase()] ?? w.charAt(0).toUpperCase() + w.slice(1));
   return words.length ? `${words.join(" ")} agent` : actor;
+}
+
+/** "hr-agent" -> "HR", "ops-agent" -> "Operations": the team an agent works for. Display only. */
+export function teamName(actor: string): string {
+  return agentName(actor).replace(/ agent$/, "");
 }
 
 export interface AgentVM extends OutcomeCounts {

@@ -14,7 +14,7 @@ import { useDashboardData } from "@/components/shared/DashboardDataProvider";
 import { AlertDetail } from "@/components/oversight/AlertDetail";
 import { DayStrip } from "@/components/oversight/DayStrip";
 import { DigestPanel } from "@/components/oversight/DigestPanel";
-import { useLiveDecisions } from "@/components/oversight/live-checks";
+import { useLiveChecks } from "@/components/oversight/live-checks";
 import {
   auditNotRun,
   buildAgents,
@@ -24,8 +24,6 @@ import {
   buildOutcomes,
   buildVerdict,
   indexEvents,
-  liveDecisionToVM,
-  liveLogToVM,
   type AlertVM,
 } from "@/lib/ui/adapters";
 import { NeedsAttention, DEFAULT_FILTERS, type AttentionFilters } from "./NeedsAttention";
@@ -66,7 +64,6 @@ export function DashboardView() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const sessionDecisions = useLiveDecisions();
   const [filters, setFilters] = useState<AttentionFilters>(DEFAULT_FILTERS);
 
   const viewParam = searchParams.get("view");
@@ -107,18 +104,7 @@ export function DashboardView() {
   const agents = useMemo(() => (data ? buildAgents(data) : []), [data]);
 
   // Live checks: full decisions from this tab first, then the server's live log (decision only).
-  const liveChecks = useMemo(() => {
-    const out: AlertVM[] = sessionDecisions.map(liveDecisionToVM);
-    const seen = new Set(out.map((a) => a.id));
-    for (const e of data?.liveLog ?? []) {
-      const vm = liveLogToVM(e);
-      if (vm && !seen.has(vm.id)) {
-        seen.add(vm.id);
-        out.push(vm);
-      }
-    }
-    return out;
-  }, [sessionDecisions, data]);
+  const liveChecks = useLiveChecks(data?.liveLog);
 
   const selected: AlertVM | null = selectedId ? (alerts?.byId.get(selectedId) ?? liveChecks.find((a) => a.id === selectedId) ?? null) : null;
   const dayVM = selectedDay != null ? (days.find((d) => d.day === selectedDay) ?? null) : null;
@@ -160,7 +146,8 @@ export function DashboardView() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-[30px] font-bold leading-tight tracking-tight text-ink sm:text-[36px]">Your AI agents</h1>
+          <p className="text-eyebrow uppercase text-accent">Tech view</p>
+          <h1 className="mt-1 text-[30px] font-bold leading-tight tracking-tight text-ink sm:text-[36px]">Your AI agents</h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-ink-3">
             <span>Last {verdict.days} days</span>
             <span aria-hidden>·</span>

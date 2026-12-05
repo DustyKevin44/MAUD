@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { BadgeCheck, CircleAlert } from "lucide-react";
+import { ArrowRight, BadgeCheck, CircleAlert } from "lucide-react";
 import { cn } from "@/components/ui/cn";
 import { Eyebrow } from "@/components/ui/Card";
-import { fmtDays, fmtMs } from "@/components/shared/format";
-import type { AlertVM, EventIndex } from "@/lib/ui/adapters";
+import { fmtDays, fmtMs, fmtTimestamp } from "@/components/shared/format";
+import { agentName, type AlertVM, type EventIndex } from "@/lib/ui/adapters";
 import { EventLine, EvidenceList, RawJsonButton } from "./EvidenceList";
 import { MARKER_LABEL, Marker, SeverityChip, StatusPill } from "./pills";
 import { fmtWhen } from "./time";
@@ -35,11 +35,16 @@ export function AlertDetail({
   events,
   dayHref,
   headingLevel = "h2",
+  simple = false,
+  fullHref,
 }: {
   alert: AlertVM;
   events: EventIndex;
   dayHref?: (day: number) => string;
   headingLevel?: "h2" | "h3";
+  /** Team view: plain sections only. Evidence, raw records and timing live in the tech view (`fullHref`). */
+  simple?: boolean;
+  fullHref?: string;
 }) {
   const Heading = headingLevel;
   // The action itself is shown under "What happened"; evidence lists the other events behind the decision.
@@ -77,7 +82,17 @@ export function AlertDetail({
       </header>
 
       <Section title="What happened">
-        {alert.action ? (
+        {alert.action && simple ? (
+          <div className="flex flex-col gap-1">
+            {alert.action.summary && alert.action.summary !== alert.title ? (
+              <p className="text-[14px] text-ink [overflow-wrap:anywhere]">{alert.action.summary}</p>
+            ) : null}
+            <p className="text-[13px] text-ink-3">
+              {agentName(alert.action.actor)}
+              {alert.action.timestamp ? ` · ${fmtTimestamp(alert.action.timestamp)}` : ""}
+            </p>
+          </div>
+        ) : alert.action ? (
           <EventLine event={alert.action} hideSummary={alert.action.summary === alert.title} />
         ) : (
           <p className="text-[14px] text-ink [overflow-wrap:anywhere]">{alert.explanation}</p>
@@ -132,6 +147,23 @@ export function AlertDetail({
         ) : null}
       </Section>
 
+      {simple ? (
+        fullHref ? (
+          <Link
+            href={fullHref}
+            className="group flex min-h-12 items-center gap-3 rounded-[12px] border border-line bg-panel-2 px-4 py-3 text-[14px] text-ink-2 hover:border-line-strong hover:text-ink"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="font-semibold text-ink">For the tech team:</span> evidence, raw records and timing
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-accent">
+              Tech view
+              <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" />
+            </span>
+          </Link>
+        ) : null
+      ) : (
+      <>
       <Section
         title={`${actionId ? "Earlier events used as evidence" : "Evidence"}${evidenceIds.length ? ` · ${evidenceIds.length}` : ""}`}
       >
@@ -175,6 +207,8 @@ export function AlertDetail({
           label={alert.source === "live" ? "Decision JSON" : "Alert JSON"}
         />
       </footer>
+      </>
+      )}
     </article>
   );
 }

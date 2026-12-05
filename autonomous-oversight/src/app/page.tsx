@@ -1,7 +1,8 @@
-import { ArrowRight, LayoutDashboard } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { TopNav } from "@/components/nav/TopNav";
 import { ButtonLink } from "@/components/ui/Button";
 import { DashboardDataProvider } from "@/components/shared/DashboardDataProvider";
+import { DashboardLink } from "@/components/home/DashboardLink";
 import { GateDiagram } from "@/components/home/GateDiagram";
 import { HomeProof } from "@/components/home/HomeProof";
 import { HowItWorks } from "@/components/home/HowItWorks";
@@ -44,9 +45,7 @@ export default function Home() {
               <ButtonLink href="/demo" variant="primary" size="lg" iconRight={ArrowRight} className="px-6">
                 Watch the demo
               </ButtonLink>
-              <ButtonLink href="/dashboard" variant="ghost" size="lg" icon={LayoutDashboard}>
-                Open the dashboard
-              </ButtonLink>
+              <DashboardLink />
             </div>
           </div>
           <GateDiagram />

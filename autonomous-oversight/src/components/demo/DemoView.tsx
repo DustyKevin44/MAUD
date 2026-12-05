@@ -8,6 +8,7 @@ import type { GateDecision } from "@/types/verdict";
 import { ButtonLink } from "@/components/ui/Button";
 import { fmtInt } from "@/components/shared/format";
 import { useDashboardData, useDashboardPolling } from "@/components/shared/DashboardDataProvider";
+import { VIEW_HOME, useViewMode } from "@/components/shared/view-mode";
 import { GateSettings } from "@/components/GateSettings";
 import { LiveGateTab } from "@/components/live-gate/LiveGateTab";
 import { saveLiveDecision } from "@/components/oversight/live-checks";
@@ -69,25 +70,43 @@ function SetupFacts({ data }: { data: DashboardData | null }) {
 
 function HandOff({ decision }: { decision: GateDecision }) {
   const status = statusFromDecision(decision.decision);
+  const [mode] = useViewMode();
+  const id = encodeURIComponent(decision.toolCall.eventId);
+  // Team view: the simple overview (with a link through to the tech detail). Tech view: the full dashboard.
+  const href = mode === "tech" ? `/dashboard?view=review&alert=${id}` : `/overview?alert=${id}`;
   return (
     <div className="flex flex-col gap-3 rounded-[14px] border border-accent-line bg-accent-wash px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-start gap-3">
         <StatusPill status={status} className="mt-0.5" />
         <div>
-          <p className="font-semibold text-ink">Now see it the way the owner would</p>
-          <p className="text-[14px] text-ink-2">It’s on the dashboard under To review, with the reasons and the full record.</p>
+          <p className="font-semibold text-ink">{mode === "tech" ? "Now see it in the tech dashboard" : "Now see it the way your team would"}</p>
+          <p className="text-[14px] text-ink-2">
+            {mode === "tech"
+              ? "It’s under To review, with the reasons, the evidence and the raw record."
+              : "It’s at the top of Blocked and escalated, with what happened and why."}
+          </p>
         </div>
       </div>
       <ButtonLink
-        href={`/dashboard?view=review&alert=${encodeURIComponent(decision.toolCall.eventId)}`}
+        href={href}
         variant="primary"
         icon={LayoutDashboard}
         iconRight={ArrowRight}
         className="shrink-0"
       >
-        Open in dashboard
+        {mode === "tech" ? "Open in dashboard" : "Open in overview"}
       </ButtonLink>
     </div>
+  );
+}
+
+/** Opens the layer the visitor uses: the team overview or the tech dashboard. */
+function DashboardCta() {
+  const [mode] = useViewMode();
+  return (
+    <ButtonLink href={VIEW_HOME[mode]} variant="primary" size="lg" icon={LayoutDashboard} iconRight={ArrowRight} className="shrink-0">
+      {mode === "tech" ? "Open the dashboard" : "Open the overview"}
+    </ButtonLink>
   );
 }
 
@@ -181,12 +200,10 @@ export function DemoView() {
 
       <section aria-labelledby="dash-cta" className="flex flex-col items-start gap-4 rounded-[20px] border border-accent-line bg-accent-wash p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
         <div>
-          <h2 id="dash-cta" className="text-[22px] font-bold tracking-tight text-ink">See the café’s month in the dashboard</h2>
-          <p className="mt-1 text-[15px] text-ink-2">What the agents did, what was blocked or paused, and what still needs a person.</p>
+          <h2 id="dash-cta" className="text-[22px] font-bold tracking-tight text-ink">See the café’s month</h2>
+          <p className="mt-1 text-[15px] text-ink-2">What the agents did, what was blocked or escalated, and what still needs a person.</p>
         </div>
-        <ButtonLink href="/dashboard" variant="primary" size="lg" icon={LayoutDashboard} iconRight={ArrowRight} className="shrink-0">
-          Open the dashboard
-        </ButtonLink>
+        <DashboardCta />
       </section>
     </div>
   );

@@ -1,18 +1,88 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Menu } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Menu, UsersRound, Wrench } from "lucide-react";
 import { Sheet } from "@/components/ui/Modal";
 import { cn } from "@/components/ui/cn";
 import { useOptionalDashboardData } from "@/components/shared/DashboardDataProvider";
+import { VIEW_HOME, modeForPath, useViewMode, type ViewMode } from "@/components/shared/view-mode";
 
-const NAV = [
-  { href: "/dashboard", label: "Dashboard", muted: false },
-  { href: "/demo", label: "Demo", muted: false },
-  { href: "/technical", label: "How it works", muted: true },
-] as const;
+type NavItem = { href: string; label: string; muted: boolean };
+
+/** Team view: only the simple overview (plus the demo). Tech view: the full dashboard and the deep dive. */
+const NAV: Record<ViewMode, NavItem[]> = {
+  team: [
+    { href: "/overview", label: "Overview", muted: false },
+    { href: "/demo", label: "Demo", muted: false },
+  ],
+  tech: [
+    { href: "/dashboard", label: "Dashboard", muted: false },
+    { href: "/demo", label: "Demo", muted: false },
+    { href: "/technical", label: "How it works", muted: true },
+  ],
+};
+
+/** The current layer: the page's own layer when it has one, else the remembered choice. */
+function useCurrentMode(): [ViewMode, (next: ViewMode) => void] {
+  const pathname = usePathname();
+  const [stored, setStored] = useViewMode();
+  const fromPath = modeForPath(pathname);
+  // Opening a layer's page makes it the remembered layer (so Home and the demo link back to it).
+  useEffect(() => {
+    if (fromPath) setStored(fromPath);
+  }, [fromPath, setStored]);
+  return [fromPath ?? stored, setStored];
+}
+
+/** Team / Tech switch. One account for now; switching on a layer's page opens the other layer (keeping an open item). */
+function ViewSwitch({ className, onSwitched }: { className?: string; onSwitched?: () => void }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [mode, setMode] = useCurrentMode();
+
+  function choose(next: ViewMode) {
+    onSwitched?.();
+    if (next === mode) return;
+    setMode(next);
+    const here = modeForPath(pathname);
+    if (here && here !== next) {
+      const alert = new URLSearchParams(window.location.search).get("alert");
+      const q = alert ? (next === "tech" ? `?view=review&alert=${encodeURIComponent(alert)}` : `?alert=${encodeURIComponent(alert)}`) : "";
+      router.push(`${VIEW_HOME[next]}${q}`);
+    }
+  }
+
+  const options: Array<{ id: ViewMode; label: string; icon: typeof UsersRound; title: string }> = [
+    { id: "team", label: "Team", icon: UsersRound, title: "Simple overview for HR, marketing and other teams" },
+    { id: "tech", label: "Tech", icon: Wrench, title: "The full dashboard with every detail" },
+  ];
+  return (
+    <div role="group" aria-label="View" className={cn("rounded-[10px] border border-line-strong bg-panel p-0.5", className ?? "inline-flex")}>
+      {options.map((o) => {
+        const Icon = o.icon;
+        const active = mode === o.id;
+        return (
+          <button
+            key={o.id}
+            type="button"
+            aria-pressed={active}
+            title={o.title}
+            onClick={() => choose(o.id)}
+            className={cn(
+              "inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-[8px] px-3 text-[13px] font-semibold transition-colors",
+              active ? "bg-accent-strong text-white" : "text-ink-3 hover:text-ink",
+            )}
+          >
+            <Icon aria-hidden className="size-3.5" />
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -54,6 +124,8 @@ function CompanyChip({ className }: { className?: string }) {
 export function TopNav() {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mode] = useCurrentMode();
+  const nav = NAV[mode];
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-page/95 backdrop-blur supports-[backdrop-filter]:bg-page/85">
@@ -72,7 +144,7 @@ export function TopNav() {
         <CompanyChip className="hidden truncate border-l border-line pl-3 lg:block" />
 
         <nav aria-label="Main" className="ml-auto hidden items-center gap-1 md:flex">
-          {NAV.map((item) => {
+          {nav.map((item) => {
             const active = isActive(pathname, item.href);
             return (
               <Link
@@ -93,6 +165,7 @@ export function TopNav() {
             );
           })}
         </nav>
+        <ViewSwitch className="hidden md:inline-flex" />
 
         <button
           type="button"
@@ -108,7 +181,7 @@ export function TopNav() {
 
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title="Menu" side="left" closeLabel="Close menu">
         <nav aria-label="Main" className="-mx-2 flex flex-col gap-1">
-          {NAV.map((item) => {
+          {nav.map((item) => {
             const active = isActive(pathname, item.href);
             return (
               <Link
@@ -130,6 +203,11 @@ export function TopNav() {
             );
           })}
         </nav>
+        <div className="mt-6 border-t border-line pt-4">
+          <p className="mb-2 text-eyebrow uppercase text-ink-3">View</p>
+          <ViewSwitch className="flex w-full" onSwitched={() => setMenuOpen(false)} />
+          <p className="mt-2 text-[13px] text-ink-3">Team: the simple overview. Tech: the full dashboard.</p>
+        </div>
         <CompanyChip className="mt-6 border-t border-line pt-4" />
       </Sheet>
     </header>
