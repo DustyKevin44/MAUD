@@ -54,7 +54,7 @@ export function useViewMode(): [ViewMode, (next: ViewMode) => void] {
 
 /** The layer a path belongs to, when it belongs to one. */
 export function modeForPath(pathname: string): ViewMode | null {
-  if (pathname === "/overview" || pathname.startsWith("/overview/")) return "team";
+  if (pathname === "/overview" || pathname.startsWith("/overview/") || pathname === "/road" || pathname.startsWith("/road/")) return "team";
   if (pathname === "/dashboard" || pathname.startsWith("/dashboard/") || pathname === "/technical" || pathname.startsWith("/technical/")) return "tech";
   return null;
 }

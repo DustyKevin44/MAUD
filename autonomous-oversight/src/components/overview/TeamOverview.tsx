@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
+  CarFront,
   CheckCircle2,
   Hand,
   Inbox,
@@ -12,28 +13,25 @@ import {
   LoaderCircle,
   Lock,
   OctagonX,
-  Play,
   RotateCcw,
   SearchX,
   ShieldCheck,
-  Square,
   WifiOff,
   type LucideIcon,
 } from "lucide-react";
 import type { HumanReviewResolution } from "@/types/dashboard";
 import { SEVERITY_RANK } from "@/types/tool-call";
-import type { FastAuditorId, GateDecision, GateDecisionKind } from "@/types/verdict";
+import type { FastAuditorId } from "@/types/verdict";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/Card";
 import { Sheet } from "@/components/ui/Modal";
 import { cn } from "@/components/ui/cn";
 import { fmtInt, fmtTimestamp } from "@/components/shared/format";
 import { useDashboardData } from "@/components/shared/DashboardDataProvider";
-import { useAgentReviewLevels, useReviewLevel } from "@/components/shared/settings";
+import { PlayEventsControls } from "@/components/shared/PlayEvents";
 import { AlertDetail } from "@/components/oversight/AlertDetail";
-import { saveLiveDecision, useLiveChecks } from "@/components/oversight/live-checks";
+import { useLiveChecks } from "@/components/oversight/live-checks";
 import { SeverityChip, STATUS_ICON } from "@/components/oversight/pills";
-import { generateOverviewEventQueue } from "@/lib/overview-event-queue";
 import { buildAgents, buildAlerts, buildOutcomes, indexEvents, teamName, type AlertVM, type OutcomeCounts } from "@/lib/ui/adapters";
 
 const PAGE = 30;
@@ -632,205 +630,18 @@ function DeclinedColumn({
 }
 
 // ---------------------------------------------------------------------------
-// Compact Play-Events status square
-// ---------------------------------------------------------------------------
-
-type PlaySquareState =
-  | { status: "idle" }
-  | { status: "auditing"; index: number; total: number; actor: string }
-  | { status: "result"; index: number; total: number; actor: string; decision: GateDecisionKind; cooldownSec: number }
-  | { status: "done"; total: number };
-
-const RESULT_SQUARE: Record<GateDecisionKind, { label: string; icon: LucideIcon; cls: string; ink: string }> = {
-  ALLOWED: {
-    label: "Pass",
-    icon: CheckCircle2,
-    cls: "border-ok-line bg-ok-bg shadow-[0_0_24px_-6px_rgba(16,185,129,0.3)]",
-    ink: "text-ok-ink",
-  },
-  ESCALATED: {
-    label: "Review needed",
-    icon: Hand,
-    cls: "border-flag-line bg-flag-bg shadow-[0_0_24px_-6px_rgba(245,158,11,0.3)]",
-    ink: "text-flag-ink",
-  },
-  BLOCKED: {
-    label: "Declined",
-    icon: OctagonX,
-    cls: "border-block-line bg-block-bg shadow-[0_0_24px_-6px_rgba(244,63,94,0.3)]",
-    ink: "text-block-ink",
-  },
-};
-
-function AuditStatusSquare({ play }: { play: PlaySquareState }) {
-  if (play.status === "idle") return null;
-
-  if (play.status === "auditing") {
-    return (
-      <div
-        role="status"
-        aria-live="polite"
-        className="flex h-[84px] min-w-48 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-accent-line bg-accent-wash px-3.5 text-center shadow-[0_0_24px_-6px_rgba(56,189,248,0.28)] transition-all duration-200"
-      >
-        <div className="flex items-center gap-1.5 text-[14px] font-bold text-accent">
-          <LoaderCircle aria-hidden className="size-4 animate-spin text-accent" />
-          <span>Auditing ({teamName(play.actor)})</span>
-        </div>
-        <div className="text-[11.5px] font-medium tabular-nums text-ink-2">
-          {play.index}/{play.total}
-        </div>
-      </div>
-    );
-  }
-
-  if (play.status === "result") {
-    const r = RESULT_SQUARE[play.decision];
-    const Icon = r.icon;
-    return (
-      <div
-        role="status"
-        aria-live="polite"
-        className={cn("flex h-[84px] min-w-48 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border px-3.5 text-center transition-all duration-200", r.cls)}
-      >
-        <div className={cn("flex items-center gap-1.5 text-[14px] font-bold", r.ink)}>
-          <Icon aria-hidden className="size-4 shrink-0" />
-          <span>
-            {r.label} ({teamName(play.actor)})
-          </span>
-        </div>
-        <div className="text-[11.5px] font-medium tabular-nums text-ink-2">
-          {play.index}/{play.total}
-          {play.cooldownSec > 0 ? ` · Next in ${play.cooldownSec}s` : ""}
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="flex h-[84px] min-w-48 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-ok-line bg-ok-bg/60 px-3.5 text-center"
-    >
-      <div className="flex items-center gap-1.5 text-[14px] font-bold text-ok-ink">
-        <ShieldCheck aria-hidden className="size-4 shrink-0" />
-        Queue done
-      </div>
-      <div className="text-[11.5px] font-medium tabular-nums text-ink-2">
-        {play.total} / {play.total} checked
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
 
 /** The team layer: Today/Unreviewed on the left half, Declined on the right half. */
 export function TeamOverview() {
-  const { state, refresh, refetch, onDecision } = useDashboardData();
+  const { state, refresh, refetch } = useDashboardData();
   const { data } = state;
-  const [reviewLevel] = useReviewLevel();
-  const [agentReviewLevels] = useAgentReviewLevels();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reviewError, setReviewError] = useState<string | null>(null);
-  const [playState, setPlayState] = useState<PlaySquareState>({ status: "idle" });
-  const playRunRef = useRef(0);
-  const playAbortRef = useRef<AbortController | null>(null);
-
-  const abortPlayRun = useCallback(() => {
-    playRunRef.current++;
-    playAbortRef.current?.abort();
-  }, []);
-
-  useEffect(() => abortPlayRun, [abortPlayRun]);
-
-  const stopEvents = useCallback(() => {
-    abortPlayRun();
-    setPlayState({ status: "idle" });
-  }, [abortPlayRun]);
-
-  const playEvents = useCallback(async () => {
-    const runId = ++playRunRef.current;
-    playAbortRef.current?.abort();
-    const ctrl = new AbortController();
-    playAbortRef.current = ctrl;
-    const isAlive = () => playRunRef.current === runId && !ctrl.signal.aborted;
-    const sleep = (ms: number) =>
-      new Promise<void>((resolve) => {
-        const timer = window.setTimeout(resolve, ms);
-        ctrl.signal.addEventListener(
-          "abort",
-          () => {
-            window.clearTimeout(timer);
-            resolve();
-          },
-          { once: true },
-        );
-      });
-
-    const queue = generateOverviewEventQueue(30);
-    for (let i = 0; i < queue.length; i++) {
-      if (!isAlive()) return;
-      const item = queue[i];
-      setPlayState({ status: "auditing", index: i + 1, total: queue.length, actor: item.actor });
-      const t0 = performance.now();
-      try {
-        const res = await fetch("/api/inspect", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ payload: item.payload, forceOffline: true, reviewLevel, agentReviewLevels }),
-          signal: ctrl.signal,
-        });
-        if (!isAlive()) return;
-        if (res.ok) {
-          const decision = (await res.json()) as GateDecision;
-          const waitAudit = Math.max(0, 320 - (performance.now() - t0));
-          if (waitAudit > 0) await sleep(waitAudit);
-          if (!isAlive()) return;
-
-          saveLiveDecision(decision);
-          onDecision(decision);
-          const resolvedActor = decision.toolCall.actor || item.actor;
-          const isLast = i === queue.length - 1;
-          if (isLast) {
-            setPlayState({
-              status: "result",
-              index: i + 1,
-              total: queue.length,
-              actor: resolvedActor,
-              decision: decision.decision,
-              cooldownSec: 0,
-            });
-            await sleep(1200);
-          } else {
-            for (let sec = 5; sec >= 1; sec--) {
-              if (!isAlive()) return;
-              setPlayState({
-                status: "result",
-                index: i + 1,
-                total: queue.length,
-                actor: resolvedActor,
-                decision: decision.decision,
-                cooldownSec: sec,
-              });
-              await sleep(1000);
-            }
-          }
-        }
-      } catch {
-        if (!isAlive()) return;
-      }
-    }
-    if (isAlive()) {
-      setPlayState({ status: "done", total: queue.length });
-    }
-  }, [reviewLevel, agentReviewLevels, onDecision]);
-
   const hrefWith = useCallback(
     (patch: Record<string, string | null>) => {
       const p = new URLSearchParams(searchParams.toString());
@@ -934,7 +745,6 @@ export function TeamOverview() {
   }
 
   const teams: Array<{ id: string | null; label: string }> = [{ id: null, label: "All teams" }, ...allActors];
-  const isPlaying = playState.status === "auditing" || playState.status === "result";
 
   return (
     <div className="flex flex-col gap-6">
@@ -956,16 +766,15 @@ export function TeamOverview() {
               </span>
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <AuditStatusSquare play={playState} />
-            <Button
-              variant={isPlaying ? "secondary" : "primary"}
-              icon={isPlaying ? Square : Play}
-              onClick={isPlaying ? stopEvents : () => void playEvents()}
+          <PlayEventsControls>
+            <Link
+              href="/road"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-[8px] px-2 text-[14px] font-semibold text-accent hover:underline"
             >
-              {isPlaying ? "Stop" : "Play events"}
-            </Button>
-          </div>
+              <CarFront aria-hidden className="size-4" />
+              Watch on the road
+            </Link>
+          </PlayEventsControls>
         </div>
         <nav aria-label="Team" className="flex flex-wrap gap-2">
           {teams.map((t) => {

@@ -12,11 +12,11 @@ const inter = localFont({
 
 export const metadata: Metadata = {
   title: {
-    default: "Oversight · Keep control of your AI agents",
-    template: "%s · Oversight",
+    default: "MAUD · The speed camera for AI agents",
+    template: "%s · MAUD",
   },
   description:
-    "Oversight checks every action your AI agents take against your company rules and the law, before it happens. You only step in when it matters.",
+    "MAUD checks every action an AI agent takes against the company's rules and the law, before it happens. Good work goes straight through; mistakes get stopped in time.",
 };
 
 export const viewport: Viewport = {

@@ -12,11 +12,12 @@ import { VIEW_HOME, modeForPath, useViewMode, type ViewMode } from "@/components
 
 type NavItem = { href: string; label: string; muted: boolean };
 
-/** Team view: only the simple overview (plus the demo). Tech view: the full dashboard and the deep dive. */
+/** Team view: the simple overview, the demo and the road view. Tech view: the full dashboard and the deep dive. */
 const NAV: Record<ViewMode, NavItem[]> = {
   team: [
     { href: "/overview", label: "Overview", muted: false },
     { href: "/demo", label: "Demo", muted: false },
+    { href: "/road", label: "Road view", muted: false },
   ],
   tech: [
     { href: "/dashboard", label: "Dashboard", muted: false },

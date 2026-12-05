@@ -603,7 +603,7 @@ export function buildAgents(data: DashboardData): AgentVM[] {
 // ---------------------------------------------------------------------------
 
 export const SYSTEM_PLAIN: Record<string, { name: string; how: string }> = {
-  "two-speed-gateway": { name: "Oversight", how: "Three separate auditors before every action, plus a daily review" },
+  "two-speed-gateway": { name: "MAUD", how: "Three separate auditors before every action, plus a daily review" },
   "monolithic-auditor": { name: "One AI auditor", how: "A single AI reads the full activity log" },
   "self-review-ceo": { name: "The AI checks itself", how: "The agent reviews its own work" },
 };

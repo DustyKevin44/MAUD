@@ -19,6 +19,16 @@ A hackathon proof of concept for the Norrsken Fixathon track "The Autonomous Com
   violations, including the "Seam Problem", plus 5 decoys and 2 prompt injections.
 - **Dashboard tabs:** Live Pre-Execution Gate (`#live`), 30-Day Oversight (`#timeline`), Simulation & Eval
   (`#sim`), 3-Way Eval (`#eval`) and Connect Your Agent (`#connect`).
+- **Home page (`/`) is the sales pitch**, aimed at companies that build and sell AI agents: "The speed camera for
+  AI agents". Sections: animated road hero (`home/AgentRoad.tsx`, pure illustration), a café's Tuesday without/with
+  MAUD (`home/DayInTheLife.tsx`, same names as the demo data), the road analogy (`RoadRules`), "Fits right in"
+  (`HowItWorks`), the builder pitch (`ForBuilders`), then the test results (`HomeProof`). No product data except `HomeProof`.
+- **Road view (`/road`, team nav after Demo)** draws the Overview's "Play events" run (30 actions, heuristic only) as
+  cars on a 4-lane road past the three auditors, who stand on a gantry; each car shows all three votes. The run is
+  parallel: each lane sends its next action after a random 1–5 s pause (approach 4 s, check, hold, leave). Escalated
+  (amber) cars get a "To review" tow truck that reverses in from the right and tows them on down the road. It lives
+  in `shared/PlayEvents.tsx` (`PlayEventsProvider` in the `(product)` layout), so Overview and Road view share one run
+  and it survives switching pages. `components/road/RoadView.tsx` is purely derived from that state.
 
 ## Layout and commands
 
