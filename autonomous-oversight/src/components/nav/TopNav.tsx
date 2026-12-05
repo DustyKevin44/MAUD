@@ -159,16 +159,16 @@ export function TopNav() {
       >
         Skip to content
       </a>
-      <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center gap-3 px-4 sm:px-6">
+      <div className="mx-auto flex h-[72px] w-full max-w-[1440px] items-center gap-3 px-4 sm:px-6">
         <Link
           href="/"
           aria-label="MAUD — Home"
-          className="-ml-1 flex min-h-11 shrink-0 items-center rounded-[8px] px-1.5 font-brand text-[19px] font-bold uppercase tracking-[0.22em] text-ink transition-colors hover:text-accent"
+          className="-ml-1 flex min-h-11 shrink-0 items-center rounded-[8px] px-2 font-brand text-[28px] font-extrabold uppercase leading-none tracking-[0.22em] text-ink transition-colors hover:text-accent sm:text-[32px] sm:tracking-[0.26em]"
         >
           MAUD
         </Link>
 
-        <CompanyChip className="hidden truncate border-l border-line pl-3 lg:block" />
+        <CompanyChip className="hidden truncate border-l border-line pl-4 lg:block" />
 
         <nav aria-label="Main" className="ml-auto hidden items-center gap-1 md:flex">
           {nav.map((item) => {
@@ -181,7 +181,7 @@ export function TopNav() {
                 className={cn(
                   "relative flex min-h-11 items-center rounded-[8px] px-3 text-[14px] font-semibold transition-colors",
                   active
-                    ? "text-ink after:absolute after:inset-x-3 after:-bottom-[11px] after:h-0.5 after:rounded-full after:bg-accent"
+                    ? "text-ink after:absolute after:inset-x-3 after:-bottom-[15px] after:h-0.5 after:rounded-full after:bg-accent"
                     : item.muted
                       ? "text-ink-3 hover:bg-panel-3 hover:text-ink"
                       : "text-ink-2 hover:bg-panel-3 hover:text-ink",
