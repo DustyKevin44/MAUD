@@ -4,7 +4,9 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronRight, Info, LoaderCircle, RotateCcw, type LucideIcon } from "lucide-react";
 import type { DashboardData } from "@/types/dashboard";
+import type { AgentReviewLevels, ReviewLevel } from "@/types/rolling-state-config";
 import type { FastAuditorId, GateDecision } from "@/types/verdict";
+import { getReviewLevelMeta, resolveAgentReviewLevel } from "@/lib/state/review-policy";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
 import { fmtInt, fmtPct100 } from "@/components/shared/format";
@@ -200,11 +202,27 @@ export function StartHere({ alerts, alertHref, onSeeAll }: { alerts: AlertsVM; a
 // 4. Your AI team
 // ---------------------------------------------------------------------------
 
-export function AgentTeam({ agents }: { agents: AgentVM[] }) {
+export function AgentTeam({
+  agents,
+  defaultReviewLevel,
+  agentReviewLevels,
+  activeActor,
+  teamHrefFor,
+}: {
+  agents: AgentVM[];
+  defaultReviewLevel?: ReviewLevel;
+  agentReviewLevels?: AgentReviewLevels;
+  activeActor?: string | null;
+  teamHrefFor?: (actor: string) => string;
+}) {
   const max = Math.max(1, ...agents.map((a) => a.total));
   return (
     <Panel labelledBy="team-title">
-      <PanelHead id="team-title" title="Your AI team" sub="What each agent did. Longer bar, more actions." />
+      <PanelHead
+        id="team-title"
+        title="Your AI team"
+        sub="Actions per agent with department IDs and active sensitivity levels. Longer bar, more actions."
+      />
       <ul className="flex flex-col gap-4">
         {agents.map((a) => {
           const segs = [
@@ -214,12 +232,51 @@ export function AgentTeam({ agents }: { agents: AgentVM[] }) {
             { k: "unknown", v: a.unknown, fill: "bg-line-strong", label: "not recorded" },
           ].filter((s) => s.v > 0);
           const issues = [a.paused ? `${fmtInt(a.paused)} escalated` : null, a.blocked ? `${fmtInt(a.blocked)} blocked` : null].filter(Boolean);
+          const effectiveLevel = defaultReviewLevel
+            ? resolveAgentReviewLevel(a.actor, defaultReviewLevel, agentReviewLevels)
+            : null;
+          const isOverride =
+            defaultReviewLevel != null && effectiveLevel != null && effectiveLevel !== defaultReviewLevel;
+          const isSelected = activeActor === a.actor;
           return (
-            <li key={a.actor}>
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <span className="font-semibold text-ink" title={a.actor}>
-                  {a.name}
-                </span>
+            <li
+              key={a.actor}
+              className={cn(
+                "rounded-[10px] transition-colors",
+                isSelected ? "bg-accent-wash/50 p-2 -mx-2 ring-1 ring-accent-line" : "",
+              )}
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  {teamHrefFor ? (
+                    <Link
+                      href={teamHrefFor(a.actor)}
+                      replace
+                      scroll={false}
+                      className="font-semibold text-ink hover:text-accent"
+                    >
+                      {a.name}
+                    </Link>
+                  ) : (
+                    <span className="font-semibold text-ink">{a.name}</span>
+                  )}
+                  <code className="rounded border border-line bg-panel-2 px-1.5 py-0.5 font-mono text-[11px] text-ink-3">
+                    {a.actor}
+                  </code>
+                  {effectiveLevel ? (
+                    <span
+                      className={cn(
+                        "rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+                        isOverride
+                          ? "border-accent-line bg-accent-wash text-accent"
+                          : "border-line bg-panel-2 text-ink-3",
+                      )}
+                      title={isOverride ? "Custom per-department sensitivity override" : "Inherits global sensitivity"}
+                    >
+                      {getReviewLevelMeta(effectiveLevel).short}
+                    </span>
+                  ) : null}
+                </div>
                 <span className="text-[13px] tabular-nums text-ink-3">
                   <span className="font-semibold text-ink">{fmtInt(a.total)}</span> actions
                   {issues.length ? ` · ${issues.join(" · ")}` : " · all went ahead"}

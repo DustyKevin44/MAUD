@@ -20,19 +20,17 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { HumanReviewResolution } from "@/types/dashboard";
-import { SEVERITY_RANK } from "@/types/tool-call";
 import type { FastAuditorId } from "@/types/verdict";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/Card";
 import { Sheet } from "@/components/ui/Modal";
 import { cn } from "@/components/ui/cn";
 import { fmtInt, fmtTimestamp } from "@/components/shared/format";
-import { useDashboardData } from "@/components/shared/DashboardDataProvider";
+import { useOversightBoard } from "@/components/shared/useOversightBoard";
 import { PlayEventsControls } from "@/components/shared/PlayEvents";
 import { AlertDetail } from "@/components/oversight/AlertDetail";
-import { useLiveChecks } from "@/components/oversight/live-checks";
 import { SeverityChip, STATUS_ICON } from "@/components/oversight/pills";
-import { buildAgents, buildAlerts, buildOutcomes, indexEvents, teamName, type AlertVM, type OutcomeCounts } from "@/lib/ui/adapters";
+import { teamName, type AlertVM, type OutcomeCounts } from "@/lib/ui/adapters";
 
 const PAGE = 30;
 
@@ -170,17 +168,8 @@ function Numbers({
 }
 
 // ---------------------------------------------------------------------------
-// Sorting & auditor labels
+// Auditor labels
 // ---------------------------------------------------------------------------
-
-/** Newest first: live checks (today/just now), then by day, most serious first within a day. */
-function byNewest(a: AlertVM, b: AlertVM): number {
-  const live = Number(b.source === "live") - Number(a.source === "live");
-  if (live) return live;
-  const day = (b.days[b.days.length - 1] ?? 0) - (a.days[a.days.length - 1] ?? 0);
-  if (day) return day;
-  return SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity];
-}
 
 const AUDITOR_SHORT: Record<FastAuditorId, { label: string; cls: string }> = {
   legal: { label: "Law & GDPR", cls: "border-flag-line bg-flag-bg/80 text-flag-ink" },
@@ -635,13 +624,29 @@ function DeclinedColumn({
 
 /** The team layer: Today/Unreviewed on the left half, Declined on the right half. */
 export function TeamOverview() {
-  const { state, refresh, refetch } = useDashboardData();
-  const { data } = state;
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [reviewError, setReviewError] = useState<string | null>(null);
+  const teamParam = searchParams.get("team");
+  const {
+    state,
+    data,
+    refresh,
+    refetch,
+    events,
+    allActors,
+    team,
+    live,
+    counts,
+    unreviewed,
+    reviewed,
+    declined,
+    busyId,
+    reviewError,
+    handleQuickReview,
+    findAlert,
+  } = useOversightBoard(teamParam);
+
   const hrefWith = useCallback(
     (patch: Record<string, string | null>) => {
       const p = new URLSearchParams(searchParams.toString());
@@ -656,79 +661,8 @@ export function TeamOverview() {
   );
   const alertHref = useCallback((id: string) => hrefWith({ alert: id }), [hrefWith]);
 
-  const events = useMemo(() => indexEvents(data?.workspace.events ?? []), [data]);
-  const agents = useMemo(() => (data ? buildAgents(data) : []), [data]);
-  const alerts = useMemo(() => (data ? buildAlerts(data, events) : null), [data, events]);
-  const liveChecks = useLiveChecks(data?.liveLog, data?.humanReviews);
-
-  const teamParam = searchParams.get("team");
-  const allActors = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const a of agents) map.set(a.actor, teamName(a.actor));
-    for (const c of liveChecks) {
-      const actor = c.action?.actor;
-      if (actor && !map.has(actor)) map.set(actor, teamName(actor));
-    }
-    return [...map.entries()].map(([id, label]) => ({ id, label }));
-  }, [agents, liveChecks]);
-  const team = allActors.find((a) => a.id === teamParam) ?? null;
-  const live = useMemo(() => liveChecks.filter((a) => !team || a.action?.actor === team.id), [liveChecks, team]);
-
-  // The recorded period plus any live checks, so the numbers match the split view below.
-  const counts: OutcomeCounts | null = useMemo(() => {
-    const agentRow = team ? agents.find((a) => a.actor === team.id) : null;
-    const base = team ? (agentRow ?? { total: 0, ran: 0, blocked: 0, paused: 0, unknown: 0 }) : (data ? buildOutcomes(data) : null);
-    if (!base) return null;
-    const n = (st: AlertVM["status"]) => live.filter((a) => a.status === st).length;
-    return {
-      total: base.total + live.length,
-      ran: base.ran + n("clear"),
-      blocked: base.blocked + n("blocked"),
-      paused: base.paused + n("paused"),
-      unknown: base.unknown,
-    };
-  }, [team, agents, data, live]);
-
-  const items = useMemo(() => {
-    const gate = alerts ? alerts.all.filter((a) => a.source === "gate" && (!team || a.action?.actor === team.id)) : [];
-    return [...live, ...gate].filter((a) => a.status === "blocked" || a.status === "paused").sort(byNewest);
-  }, [alerts, live, team]);
-
-  const pausedItems = useMemo(() => items.filter((a) => a.status === "paused"), [items]);
-  const unreviewed = useMemo(() => pausedItems.filter((a) => !a.humanReview), [pausedItems]);
-  const reviewed = useMemo(() => pausedItems.filter((a) => !!a.humanReview), [pausedItems]);
-  const declined = useMemo(() => items.filter((a) => a.status === "blocked"), [items]);
-
-  const handleQuickReview = useCallback(
-    async (alert: AlertVM, resolution: HumanReviewResolution) => {
-      setBusyId(alert.id);
-      setReviewError(null);
-      try {
-        const res = await fetch("/api/reviews", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            itemId: alert.id,
-            resolution,
-            source: alert.source === "live" ? "live" : "gate",
-            decision: "ESCALATED",
-            ...(alert.action ? { event: alert.action } : {}),
-          }),
-        });
-        const body = (await res.json()) as { error?: string };
-        if (!res.ok) throw new Error(body.error ?? `Review failed (${res.status})`);
-        await refetch();
-      } catch (e) {
-        setReviewError(e instanceof Error ? e.message : String(e));
-      } finally {
-        setBusyId(null);
-      }
-    },
-    [refetch],
-  );
-
   const selectedId = searchParams.get("alert");
-  const selected = selectedId ? (alerts?.byId.get(selectedId) ?? liveChecks.find((a) => a.id === selectedId) ?? null) : null;
+  const selected = findAlert(selectedId);
 
   if (!data || !counts) {
     if (state.loading) return <TeamOverviewSkeleton />;
@@ -816,7 +750,10 @@ export function TeamOverview() {
 
       <p className="text-[14px] text-ink-3">
         Need evidence, rules, test results or settings?{" "}
-        <Link href="/dashboard" className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent hover:underline">
+        <Link
+          href={team ? `/dashboard?team=${encodeURIComponent(team.id)}` : "/dashboard"}
+          className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent hover:underline"
+        >
           Open the tech view
           <ArrowRight aria-hidden className="size-4" />
         </Link>
@@ -838,7 +775,7 @@ export function TeamOverview() {
             events={events}
             headingLevel="h3"
             simple
-            fullHref={`/dashboard?view=review&alert=${encodeURIComponent(selected.id)}`}
+            fullHref={`/dashboard?alert=${encodeURIComponent(selected.id)}${team ? `&team=${encodeURIComponent(team.id)}` : ""}`}
             onReviewed={() => void refetch()}
           />
         ) : selectedId ? (

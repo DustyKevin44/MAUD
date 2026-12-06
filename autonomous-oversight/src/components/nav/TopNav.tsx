@@ -50,9 +50,14 @@ function ViewSwitch({ className, onSwitched }: { className?: string; onSwitched?
     setMode(next);
     const here = modeForPath(pathname);
     if (here && here !== next) {
-      const alert = new URLSearchParams(window.location.search).get("alert");
-      const q = alert ? (next === "tech" ? `?view=review&alert=${encodeURIComponent(alert)}` : `?alert=${encodeURIComponent(alert)}`) : "";
-      router.push(`${VIEW_HOME[next]}${q}`);
+      const sp = new URLSearchParams(window.location.search);
+      const keep = new URLSearchParams();
+      const alert = sp.get("alert");
+      const team = sp.get("team");
+      if (alert) keep.set("alert", alert);
+      if (team) keep.set("team", team);
+      const q = keep.toString();
+      router.push(q ? `${VIEW_HOME[next]}?${q}` : VIEW_HOME[next]);
     }
   }
 

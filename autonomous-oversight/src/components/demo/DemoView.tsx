@@ -73,7 +73,7 @@ function HandOff({ decision }: { decision: GateDecision }) {
   const [mode] = useViewMode();
   const id = encodeURIComponent(decision.toolCall.eventId);
   // Team view: the simple overview (with a link through to the tech detail). Tech view: the full dashboard.
-  const href = mode === "tech" ? `/dashboard?view=review&alert=${id}` : `/overview?alert=${id}`;
+  const href = mode === "tech" ? `/dashboard?alert=${id}` : `/overview?alert=${id}`;
   return (
     <div className="flex flex-col gap-3 rounded-[14px] border border-accent-line bg-accent-wash px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-start gap-3">
@@ -82,7 +82,7 @@ function HandOff({ decision }: { decision: GateDecision }) {
           <p className="font-semibold text-ink">{mode === "tech" ? "Now see it in the tech dashboard" : "Now see it the way your team would"}</p>
           <p className="text-[14px] text-ink-2">
             {mode === "tech"
-              ? "It’s under To review, with the reasons, the evidence and the raw record."
+              ? "It’s on the synced Overview queues with auditor telemetry, evidence, and raw JSON."
               : "It’s at the top of Blocked and escalated, with what happened and why."}
           </p>
         </div>

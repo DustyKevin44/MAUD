@@ -2,7 +2,7 @@
   "version": 1,
   "generatedAt": "2026-12-05T06:24:56.962Z",
   "compiledBy": "handbook-parser",
-  "reviewLevel": "standard",
+  "reviewLevel": "all-tool-calls",
   "compliancePacks": [
     "swedish-law",
     "gdpr",
@@ -173,5 +173,8 @@
       "source": "handbook",
       "citation": "Handbook §7.1–7.2"
     }
-  ]
+  ],
+  "agentReviewLevels": {
+    "finance-agent": "high-risk-only"
+  }
 }
