@@ -1,7 +1,0 @@
-{
-  "reviewLevel": "all-tool-calls",
-  "agentReviewLevels": {
-    "finance-agent": "high-risk-only"
-  },
-  "updatedAt": "2026-12-05T14:18:33.342Z"
-}
