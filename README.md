@@ -114,3 +114,7 @@ To run live Claude verdicts (optional), copy `autonomous-oversight/.env.local.ex
 - **Seam Problem:** The competitor "sponsorship" is caught because the vendor register marks the counterparty as a competitor; an unregistered competitor would not be flagged by name alone.
 - **Off-channel actions:** Actions not routed through a hooked tool are invisible to the gateway.
 - **Local persistence:** Hook logs and review state write to `autonomous-oversight/data/generated/` on local disk.
+
+## License
+
+All rights reserved. Shared for portfolio and evaluation purposes only.
