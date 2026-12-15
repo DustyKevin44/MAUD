@@ -1,6 +1,6 @@
 ## Start here
 
-Read `../HANDOFF.md` (repo root) first: project overview, key files, user preferences (no unprompted Claude token spend, commit only when asked, never expose `.env.local`) and current state.
+Read `README.md` for project overview and commands. User preferences: no unprompted Claude token spend, commit only when asked, never expose `.env.local`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
